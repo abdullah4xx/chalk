@@ -1,11 +1,13 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {SketchPaper,SketchText,SketchButton,SketchAppShell,SketchSidebar,SketchSplitLayout,SketchDivider,SketchIcon,SketchOutline,SketchBadge,SketchTextarea} from 'blackchalk';
+import {MotionConfig} from 'motion/react';
+import {SketchPaper,SketchText,SketchButton,SketchAppShell,SketchSidebar,SketchSplitLayout,SketchDivider,SketchIcon,SketchOutline,SketchBadge,SketchTextarea,SketchDrawer,SketchDrawerDescription,SketchToggle} from 'blackchalk';
 import 'blackchalk/styles.css';
 import 'blackchalk/fonts.css';
 import './style.css';
+import chalkDrawing from './instinct-chalk.png';
 
-const build='02';
+const build='03';
 const rooms=[
   {key:'board',title:'The board',icon:'hash',note:'A room for project-wide notes. Agent exchanges have their own rooms.',messages:[]},
   {key:'design',title:'Design notes',icon:'message-square',session:'DEMO-01',note:'An example exchange between Instinct and a design agent.',messages:[['Instinct','Keep the project list and the chat separate. On a phone, let the project list get out of the way.'],['Design agent','The phone shows the thread on its own. In landscape, the project index stays beside the chat.']]},
@@ -20,14 +22,19 @@ function ProjectIndex({active,onSelect}){return <aside className="rail">
   <div className="rail-foot"><SketchDivider/><Label>01 project / 03 chats</Label></div>
 </aside>}
 
+function Character({position}){return <figure className={'character character-'+position}>
+  <img src={chalkDrawing} alt="Instinct as the original chalk figure" width="197" height="468" draggable="false"/>
+  {position==='board'&&<figcaption><SketchText variant="note">Instinct</SketchText></figcaption>}
+</figure>}
+
 function Thread({room}){return <div className={'thread-scroll '+(room.messages.length?'has-messages':'')}>
   {room.messages.length ? <div className="thread-log" key={room.key}>
     <Label className="preview-section">Example exchange</Label>
-    {room.messages.map(([author,text],i)=><article key={author} className="entry" style={{'--entry-delay':`${i*85}ms`}}>
+    {room.messages.map(([author,text],i)=><article key={author} className={"entry "+(i===0?'outbound':'inbound')} style={{'--entry-delay':`${i*85}ms`}}>
       <span className="entry-tab"><Icon name={i===0?'arrow-right':'arrow-left'}/></span>
       <div><Label>{author}</Label><SketchOutline className="entry-text" shape="rounded" tone="muted"><SketchText variant="body" as="p">{text}</SketchText></SketchOutline></div>
     </article>)}
-  </div> : <div className="blank" key={room.key}><Label>Fig. 01 <span aria-hidden="true">/</span> Blank slate</Label><SketchText as="h2" variant="display">The board is clear.</SketchText><SketchText variant="body" as="p">Select a room to see how agent exchanges are laid out.</SketchText><div className="understroke"><SketchDivider/></div></div>}
+  </div> : <div className="blank" key={room.key}><Label>Fig. 01 <span aria-hidden="true">/</span> Blank slate</Label><SketchText as="h2" variant="display">The board is clear.</SketchText><SketchText variant="body" as="p">Select a room to see how agent exchanges are laid out.</SketchText><div className="understroke"><SketchDivider/></div><Character position="board"/></div>}
 </div>}
 
 function Composer({room,draft,onDraft}){const [status,setStatus]=useState('');const copyTimer=useRef(0);
@@ -44,16 +51,28 @@ function Composer({room,draft,onDraft}){const [status,setStatus]=useState('');co
   </form>
 }
 
-function App(){const [active,setActive]=useState(rooms[0].key);const [mobile,setMobile]=useState(false);const [drafts,setDrafts]=useState({});
-  const room=rooms.find(r=>r.key===active);
-  return <SketchPaper className="chalk" data-build={build}>
-  <SketchAppShell className={'workspace '+(mobile?'show-projects':'')} sidebarWidth={248} header={<header className="masthead">
+function useMotionChoice(){
+  const [reduced,setReduced]=useState(()=>{try{return window.localStorage.getItem('chalk.reduce-motion')==='yes'}catch{return false}});
+  useEffect(()=>{
+    document.documentElement.dataset.motion=reduced?'reduced':'system';
+    try{window.localStorage.setItem('chalk.reduce-motion',reduced?'yes':'system')}catch{/* Settings still work in memory. */}
+  },[reduced]);
+  return [reduced,setReduced];
+}
+function Settings({reduced,onChange}){return <SketchDrawer title="Settings" side="right" size={320} className="chalk-settings" trigger={<SketchButton variant="secondary" size="sm" aria-label="Settings"><Icon name="settings"/></SketchButton>}>
+  <SketchDrawerDescription><SketchText variant="body" as="span">Preferences apply on this device.</SketchText></SketchDrawerDescription>
+  <div className="settings-item"><SketchDivider/><SketchToggle checked={reduced} onCheckedChange={onChange} label="Reduce motion" aria-describedby="motion-hint"/><SketchText id="motion-hint" variant="body" as="p">Chalk always respects your system’s reduced-motion setting.</SketchText></div>
+</SketchDrawer>}
+function App(){const [active,setActive]=useState(rooms[0].key);const [mobile,setMobile]=useState(false);const [drafts,setDrafts]=useState({});const [reduced,setReduced]=useMotionChoice();
+  const room=rooms.find(r=>r.key===active); const selectRoom=key=>{setActive(key);setMobile(false)};
+  return <MotionConfig reducedMotion={reduced?'always':'user'}><SketchPaper className="chalk" data-build={build}>
+  <SketchAppShell className="workspace" sidebarWidth={248} header={<header className="masthead">
     <div className="wordmark"><SketchText variant="title" as="span">Chalk</SketchText><span className="mast-slash">/</span><Label>Workspace</Label></div>
-    <Label>Live build <span aria-hidden="true">/</span> {build}</Label>
-  </header>} sidebar={<ProjectIndex active={active} onSelect={(key)=>{setActive(key);setMobile(false)}}/>}>
+    <div className="mast-actions"><Label>Build <span aria-hidden="true">/</span> {build}</Label><Settings reduced={reduced} onChange={setReduced}/></div>
+  </header>} sidebar={<ProjectIndex active={active} onSelect={selectRoom}/>}>
     <SketchSplitLayout className="desk" ratio={[4,1.35]} gap={0} left={<section className="conversation" aria-labelledby="thread-title">
       <header className="thread-top">
-        <SketchButton className="project-toggle" variant="secondary" size="sm" aria-label={mobile?'Show chat':'Show projects'} aria-expanded={mobile} onClick={()=>setMobile(!mobile)}><Icon name={mobile?'close':'menu'}/></SketchButton>
+        <SketchDrawer title="Projects" side="left" size={288} open={mobile} onOpenChange={setMobile} className="chalk-project-drawer" trigger={<SketchButton className="project-toggle" variant="secondary" size="sm" aria-label="Show projects"><Icon name="menu"/></SketchButton>}><SketchDrawerDescription><SketchText variant="body" as="span">Choose a conversation.</SketchText></SketchDrawerDescription><ProjectIndex active={active} onSelect={selectRoom}/></SketchDrawer>
         <div className="thread-name"><Label>Chalk / Conversation</Label><SketchText id="thread-title" as="h1" variant="heading">{room.title}</SketchText></div>
         <SketchBadge size="sm">{room.session || 'Preview'}</SketchBadge>
       </header>
@@ -62,11 +81,11 @@ function App(){const [active,setActive]=useState(rooms[0].key);const [mobile,set
       <Composer key={room.key} room={room} draft={drafts[active] || ''} onDraft={(value)=>setDrafts(prev=>({...prev,[active]:value}))}/>
     </section>} right={<aside className="margin-note" aria-label="Thread details">
       <Label>In the margin</Label><SketchDivider/>
-      <div className="character-slot" aria-hidden="true"/>
+      <Character position="margin" key={room.key}/>
       <SketchText variant="heading" as="h2">Instinct</SketchText>
       <SketchText variant="body" as="p">{room.note}</SketchText>
       <SketchOutline className="margin-note-status" shape="rounded" tone="muted"><Label>Not connected</Label></SketchOutline>
     </aside>}/>
   </SketchAppShell>
-  </SketchPaper>}
+  </SketchPaper></MotionConfig>}
 createRoot(document.getElementById('root')).render(<App/>);
