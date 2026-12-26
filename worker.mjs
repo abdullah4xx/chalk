@@ -12,7 +12,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const validSecret = (value) => typeof value === 'string' && value.length >= 32 && value.length <= 128;
 class HttpError extends Error { constructor(status,message){super(message);this.status=status;} }
 function json(value,status=200){return new Response(JSON.stringify(value),{status,headers:{...safeHeaders,'Content-Type':'application/json; charset=utf-8'}});}
-function html(value,status=200,extra={},app=false){return new Response(value,{status,headers:{...safeHeaders,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':`default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; style-src 'unsafe-inline'; img-src data:; font-src 'self' data:; ${app?"script-src 'unsafe-inline'; connect-src 'self';":""}`,...extra}});}
+function html(value,status=200,extra={},app=false){return new Response(value,{status,headers:{...safeHeaders,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':`default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; ${app?"script-src 'unsafe-inline'; connect-src 'self';":""}`,...extra}});}
 function redirect(location,extra={}){return new Response(null,{status:303,headers:{...safeHeaders,location,...extra}});}
 const cookie = (value,duration) => `${cookieName}=${value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${duration}`;
 const hex = (buf) => Array.from(new Uint8Array(buf), n=>n.toString(16).padStart(2,'0')).join('');
@@ -103,17 +103,19 @@ function loginForm(role,error='',nonce=''){
   h1{margin:0;font-family:"Chalk Drawn","Chalk Arabic",cursive;font-size:3rem;line-height:1;letter-spacing:-.02em}
   .label{display:block;font-family:"Chalk Run","Chalk Arabic",sans-serif;font-size:.68rem;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:650}
   form{display:grid;gap:12px}
-  .field{position:relative;padding:2px}
+  .field{position:relative;padding:0}
+  .field-row{position:relative;display:flex;align-items:center;gap:8px;padding:0 10px 0 14px}
   .field svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
-  input{position:relative;width:100%;box-sizing:border-box;background:transparent;border:0;outline:none;color:var(--ink);font:1.05rem "Chalk Run","Chalk Arabic",sans-serif;padding:14px 56px 14px 14px;caret-color:var(--ink)}
+  input{position:relative;flex:1;min-width:0;box-sizing:border-box;background:transparent;border:0;outline:none;color:var(--ink);font:1.05rem/1.35 "Chalk Run","Chalk Arabic",sans-serif;padding:14px 0;caret-color:var(--ink)}
   input:focus-visible+.focus{opacity:1}
   button{position:relative;background:transparent;border:0;color:var(--ink);font:600 .8rem "Chalk Run","Chalk Arabic",sans-serif;letter-spacing:.14em;text-transform:uppercase;padding:12px 18px;cursor:pointer}
   .box{position:relative}
   .box svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
   .box span{position:relative;display:block;text-align:center;padding:12px 18px}
-  .reveal{position:absolute;top:50%;right:4px;transform:translateY(-50%);width:44px;height:44px;padding:0;display:grid;place-items:center;color:var(--muted);background:transparent;border:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+  .reveal{position:relative;flex:none;width:30px;height:30px;padding:0;display:block;color:var(--muted);background:transparent;border:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .reveal:hover,.reveal:focus-visible{color:var(--ink)}
-.reveal svg{width:26px;height:26px;overflow:visible}
+.reveal svg{position:absolute;left:50%;top:50%;width:20px;height:13px;transform:translate(-50%,-50%);overflow:visible}
+  .reveal path{fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .reveal .slash{opacity:1;transition:opacity .12s}
 .reveal[aria-pressed="true"] .slash{opacity:0}
 .error{color:#ffd7d7;font-family:"Chalk Run","Chalk Arabic",sans-serif;font-size:.85rem;margin:0}
@@ -121,16 +123,31 @@ function loginForm(role,error='',nonce=''){
   <h1>Chalk</h1>
   <form action="${route}" method="post">
     <label class="label" id="field-label" for="secret">${isOwner?'Workspace password':'Reply key'}</label>
-    <div class="field"><svg viewBox="0 0 320 56" preserveAspectRatio="none" aria-hidden="true"><path d="M3 6 C60 2 120 9 180 5 C240 2 300 8 317 5 C319 20 316 38 318 51 C250 54 180 49 110 53 C60 55 20 50 3 52 C1 36 4 20 3 6 Z" fill="none" stroke="var(--line)" stroke-width="1.4"/></svg><input id="secret" name="secret" type="password" autofocus required autocomplete="current-password" maxlength="200" aria-labelledby="field-label"/><button type="button" class="reveal" id="reveal" aria-controls="secret" aria-pressed="false" aria-label="Show password"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.7 12.3c3.2-4.6 6.3-6.7 9.6-6.6 3.3.1 6.3 2.2 9.1 6.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M21.3 12.1c-3.1 4.4-6.2 6.4-9.5 6.3-3.4-.1-6.4-2.1-9.3-6.1" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M12 8.9c1.9 0 3.3 1.4 3.3 3.2 0 1.8-1.4 3.2-3.3 3.2-1.9 0-3.3-1.4-3.3-3.2 0-1.8 1.4-3.2 3.3-3.2Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path class="slash" d="M4.4 19.4 19.6 4.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button></div>
+    <div class="field"><svg class="frame" viewBox="0 0 320 56" preserveAspectRatio="none" aria-hidden="true"><path d="M3 6 C60 2 120 9 180 5 C240 2 300 8 317 5 C319 20 316 38 318 51 C250 54 180 49 110 53 C60 55 20 50 3 52 C1 36 4 20 3 6 Z" fill="none" stroke="var(--line)" stroke-width="1.4"/></svg><div class="field-row"><input id="secret" name="secret" type="password" autofocus required autocomplete="current-password" maxlength="200" aria-labelledby="field-label"/><button type="button" class="reveal" id="reveal" aria-controls="secret" aria-pressed="false" aria-label="Show password"><svg viewBox="0 0 22 14" aria-hidden="true" focusable="false"><path d="M1.3 7.5c2.2-3.6 4.7-5.4 7.4-5.5 2.8-.1 5.5 1.7 8 5.3"/><path d="M16.6 7.3c-2.3 3.6-4.8 5.4-7.6 5.5-2.7.1-5.4-1.6-7.8-5.2"/><path d="M8.7 4.8c1.4 0 2.6 1.1 2.6 2.5s-1.2 2.5-2.6 2.5S6.1 8.7 6.1 7.3s1.2-2.5 2.6-2.5Z"/><path class="slash" d="M1.7 12.8 15.7 1.6"/></svg></button></div></div>
     <div class="box"><svg viewBox="0 0 320 46" preserveAspectRatio="none" aria-hidden="true"><path d="M4 5 C90 1 210 8 316 4 C318 16 315 30 317 41 C220 45 100 40 4 43 C2 30 5 16 4 5 Z" fill="none" stroke="var(--line)" stroke-width="1.4"/></svg><button type="submit"><span>Sign in</span></button></div>
     ${error?`<p class="error" role="alert">${error}</p>`:''}
   </form>
-  <script nonce="${nonce}">
-  (()=>{const field=document.getElementById('secret'),toggle=document.getElementById('reveal');toggle.addEventListener('click',event=>{event.preventDefault();const shown=field.type==='text';field.type=shown?'password':'text';toggle.setAttribute('aria-pressed',String(!shown));toggle.setAttribute('aria-label',shown?'Show password':'Hide password');field.focus({preventScroll:true});const end=field.value.length;try{field.setSelectionRange(end,end)}catch{}})});
+    <script nonce="${nonce}">
+  (() => {
+    const field = document.getElementById('secret');
+    const toggle = document.getElementById('reveal');
+    if (!field || !toggle) return;
+    toggle.addEventListener('click', (event) => {
+      event.preventDefault();
+      const shown = field.type === 'text';
+      const start = field.selectionStart;
+      const end = field.selectionEnd;
+      field.type = shown ? 'password' : 'text';
+      toggle.setAttribute('aria-pressed', String(!shown));
+      toggle.setAttribute('aria-label', shown ? 'Show password' : 'Hide password');
+      field.focus({ preventScroll: true });
+      if (start !== null) { try { field.setSelectionRange(start, end); } catch (error) {} }
+    });
+  })();
   </script>
   </main></html>`;
 }
-const loginCsp=nonce=>`default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; style-src 'unsafe-inline'; img-src data:; font-src 'self'; script-src 'nonce-${nonce}'`;
+const loginCsp=nonce=>`default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; script-src 'nonce-${nonce}'`;
 async function login(request,url,env,role){
   if(request.method==='GET'){const nonce=b64(crypto.getRandomValues(new Uint8Array(12)));return html(loginForm(role,'',nonce),200,{'Content-Security-Policy':loginCsp(nonce)});}
   if(request.method!=='POST')throw new HttpError(405,'Method not allowed');
