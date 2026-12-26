@@ -288,7 +288,7 @@ export default {async fetch(request,env){
   try{
     if((!parseHash(env.OWNER_PASSWORD_HASH)&&!validSecret(env.OWNER_PASSWORD))||!validSecret(env.REPLY_KEY)||!env.DB)return json({error:'Not configured'},503);
     await bootstrapKeys(env);
-    const asset=/^\/(fonts\/[a-z0-9-]+\.woff2|favicon\.ico|favicon-(?:16|32)\.png|apple-touch-icon\.png|icon-(?:192|512|maskable)\.png|manifest\.webmanifest)$/.exec(url.pathname);
+    const asset=/^\/(fonts\/[a-z0-9-]+\.woff2|favicon\.ico|favicon-(?:16|32)\.png|apple-touch-icon\.png|icon-(?:192|512|maskable)\.png|manifest\.webmanifest|sw\.js|assets\/[A-Za-z0-9._-]+)$/.exec(url.pathname);
     if(asset&&request.method==='GET'&&env.ASSETS){const served=await env.ASSETS.fetch(new URL(url.pathname,url.origin));if(served.ok)return served;}
     if(url.hostname.startsWith('www.')){
       if(url.pathname==='/app'||url.pathname==='/login'||url.pathname==='/relay')return redirect(privateHost+url.pathname);
