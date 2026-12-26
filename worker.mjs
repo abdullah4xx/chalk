@@ -49,9 +49,20 @@ async function newSession(env,role){
   await env.DB.prepare('INSERT INTO sessions(id,role,created_at,expires_at,revoked) VALUES(?,?,?,?,0)').bind(await mac(env.REPLY_KEY,token),role,now,now+sessionMs).run();
   return token;
 }
+async function keyHash(env,token){return mac(env.REPLY_KEY,`key/${token}`);}
+async function bootstrapKeys(env){
+  const row=await env.DB.prepare('SELECT COUNT(*) AS n FROM api_keys').first();
+  if(row?.n>0)return;
+  await env.DB.prepare('INSERT INTO api_keys(id,label,key_hash,role,created_at,revoked) VALUES(?,?,?,?,?,0)').bind(crypto.randomUUID(),'reply key',await keyHash(env,env.REPLY_KEY),'assistant',Date.now()).run();
+}
 async function actor(request,env){
   const bearer=request.headers.get('authorization');
-  if(bearer)return (bearer.startsWith('Bearer ')&&await credentialMatches(env.REPLY_KEY,bearer.slice(7)))?'assistant':null;
+  if(bearer){
+    const token=bearer.startsWith('Bearer ')?bearer.slice(7):'';
+    if(!validSecret(token))return null;
+    const row=await env.DB.prepare('SELECT role FROM api_keys WHERE key_hash=? AND revoked=0').bind(await keyHash(env,token)).first();
+    return row?.role==='assistant'||row?.role==='owner'?row.role:null;
+  }
   const token=request.headers.get('cookie')?.split(/;\s*/).find(s=>s.startsWith(`${cookieName}=`))?.slice(cookieName.length+1);
   if(!token||!/^[A-Za-z0-9]{40,60}$/.test(token))return null;
   const row=await env.DB.prepare('SELECT role,expires_at,revoked FROM sessions WHERE id=?').bind(await mac(env.REPLY_KEY,token)).first();
@@ -137,6 +148,28 @@ async function liveEmulator(){
   }catch{return null;}
 }
 async function api(request,url,env,role){
+  if(url.pathname==='/api/keys'){
+    if(role!=='owner')throw new HttpError(403,'Owner only');
+    if(request.method==='GET'){const rows=await env.DB.prepare('SELECT id,label,role,created_at,revoked FROM api_keys ORDER BY created_at').all();return json({keys:rows.results.map(({id,label,role,created_at,revoked})=>({id,label,role,createdAt:new Date(created_at).toISOString(),revoked:!!revoked}))});}
+    if(request.method==='POST'){
+      checkOrigin(request,url);
+      let bodyValue;try{bodyValue=JSON.parse(await body(request,512));}catch{throw new HttpError(400,'Invalid key');}
+      const label=typeof bodyValue?.label==='string'?bodyValue.label.slice(0,60):'';
+      if(!label)throw new HttpError(400,'Label required');
+      const token=b64(crypto.getRandomValues(new Uint8Array(36))).replace(/[^A-Za-z0-9]/g,'').slice(0,48);
+      const id=crypto.randomUUID();
+      await env.DB.prepare('INSERT INTO api_keys(id,label,key_hash,role,created_at,revoked) VALUES(?,?,?,?,?,0)').bind(id,label,await keyHash(env,token),'assistant',Date.now()).run();
+      return json({id,label,key:token},201);
+    }
+    throw new HttpError(405,'Method not allowed');
+  }
+  const keyMatch=url.pathname.match(/^\/api\/keys\/([0-9a-f-]{36})$/);
+  if(keyMatch&&request.method==='DELETE'){
+    if(role!=='owner')throw new HttpError(403,'Owner only');
+    checkOrigin(request,url);
+    await env.DB.prepare('UPDATE api_keys SET revoked=1 WHERE id=?').bind(keyMatch[1]).run();
+    return json({revoked:true});
+  }
   if(url.pathname==='/api/rooms'&&request.method==='GET')return json({rooms,role,attachmentLimit});
   const fileMatch=url.pathname.match(/^\/api\/rooms\/(board|design|build)\/files\/(\d{1,12})$/);
   if(fileMatch&&request.method==='GET'){
@@ -199,6 +232,7 @@ export default {async fetch(request,env){
   const url=new URL(request.url);
   try{
     if((!parseHash(env.OWNER_PASSWORD_HASH)&&!validSecret(env.OWNER_PASSWORD))||!validSecret(env.REPLY_KEY)||!env.DB)return json({error:'Not configured'},503);
+    await bootstrapKeys(env);
     if(url.pathname==='/')return redirect('/app');
     if(url.pathname==='/login')return await login(request,url,env,'owner');
     if(url.pathname==='/relay')return await login(request,url,env,'assistant');
