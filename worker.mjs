@@ -77,7 +77,8 @@ async function body(request,limit){
   const joined=new Uint8Array(total);let offset=0;for(const item of chunks){joined.set(item,offset);offset+=item.byteLength;}
   return new TextDecoder('utf-8',{fatal:true}).decode(joined);
 }
-const publicOrigins = ['https://abdullah4xx.github.io'];
+const publicOrigins = ['https://abdullah4xx.github.io','https://chalk.cc.cd','https://www.chalk.cc.cd'];
+const privateHost = 'https://chalk.cc.cd';
 function allowedOrigins(env,url){
   const list = new Set([url.origin, ...publicOrigins]);
   for (const extra of String(env?.ALLOWED_ORIGINS || '').split(',')) { const value = extra.trim().replace(/\/$/, ''); if (value) list.add(value); }
@@ -285,6 +286,10 @@ export default {async fetch(request,env){
     await bootstrapKeys(env);
     const asset=/^\/(fonts\/[a-z0-9-]+\.woff2|favicon\.ico|favicon-(?:16|32)\.png|apple-touch-icon\.png|icon-(?:192|512|maskable)\.png|manifest\.webmanifest)$/.exec(url.pathname);
     if(asset&&request.method==='GET'&&env.ASSETS){const served=await env.ASSETS.fetch(new URL(url.pathname,url.origin));if(served.ok)return served;}
+    if(url.hostname.startsWith('www.')){
+      if(url.pathname==='/app'||url.pathname==='/login'||url.pathname==='/relay')return redirect(privateHost+url.pathname);
+      if(request.method==='GET')return await app(env,url);
+    }
     if(url.pathname==='/')return redirect('/app');
     if(url.pathname==='/login')return await login(request,url,env,'owner');
     if(url.pathname==='/relay')return await login(request,url,env,'assistant');

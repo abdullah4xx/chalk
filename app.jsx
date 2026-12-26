@@ -7,10 +7,10 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='12';
+const build='13';
 const rooms=[{key:'board',title:'The board',icon:'hash',messages:[]},{key:'design',title:'Design notes',icon:'message-square',messages:[]},{key:'build',title:'Build notes',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
-const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
+const privateWorkspace='https://chalk.cc.cd/';
 const fileLimit=262144;
 const timeLabel=(value)=>new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit'}).format(new Date(value));
 function useInstall(){
