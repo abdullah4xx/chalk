@@ -47,7 +47,7 @@ function ProjectIndex({active,onSelect,meta}){const known=!!meta;const total=kno
         {known&&<span className="meta room-meta">{count?`${count} ${count===1?'message':'messages'}${when?' · '+when:''}`:'Empty'}</span>}
       </button></li>})}</ul>
   </nav>
-  <div className="rail-foot"><SketchDivider className="chalk-ink"/><Label>01 project / {String(rooms.length).padStart(2,'0')} chats{known?` / ${total} ${total===1?'message':'messages'}`:''}</Label></div>
+  <div className="rail-foot"><SketchDivider className="chalk-ink"/><Label>{String(rooms.length).padStart(2,'0')} chats{known?` · ${total} ${total===1?'message':'messages'}`:''}</Label></div>
 </aside>}
 
 const visibleInk = 'svg:first-child path[stroke]:not([stroke="none"])';
