@@ -221,7 +221,11 @@ async function api(request,url,env,role){
     await env.DB.prepare('UPDATE api_keys SET revoked=1 WHERE id=?').bind(keyMatch[1]).run();
     return json({revoked:true});
   }
-  if(url.pathname==='/api/rooms'&&request.method==='GET')return json({rooms,role,attachmentLimit});
+  if(url.pathname==='/api/rooms'&&request.method==='GET'){
+    const rows=await env.DB.prepare('SELECT room, COUNT(*) AS count, MAX(created_at) AS last FROM messages GROUP BY room').all();
+    const meta=new Map(rows.results.map(r=>[r.room,{count:r.count,lastMessageAt:r.last?new Date(r.last).toISOString():null}]));
+    return json({rooms:rooms.map(r=>({...r,...(meta.get(r.key)||{count:0,lastMessageAt:null})})),role,attachmentLimit});
+  }
   const fileMatch=url.pathname.match(/^\/api\/rooms\/(board|design|build)\/files\/(\d{1,12})$/);
   if(fileMatch&&request.method==='GET'){
     const file=await env.DB.prepare('SELECT file_name,file_size,file_data FROM messages WHERE room=? AND id=?').bind(fileMatch[1],Number(fileMatch[2])).first();

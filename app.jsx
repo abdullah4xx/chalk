@@ -7,12 +7,13 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='13';
+const build='14';
 const rooms=[{key:'board',title:'The board',icon:'hash',messages:[]},{key:'design',title:'Design notes',icon:'message-square',messages:[]},{key:'build',title:'Build notes',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk.cc.cd/';
 const fileLimit=262144;
 const timeLabel=(value)=>new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit'}).format(new Date(value));
+const dayLabel=(value)=>{if(!value)return null;const d=new Date(value),now=new Date();const same=d.toDateString()===now.toDateString();const yesterday=new Date(now);yesterday.setDate(now.getDate()-1);if(same)return timeLabel(value);if(d.toDateString()===yesterday.toDateString())return 'Yesterday';return new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short'}).format(d)};
 function useInstall(){
   const [prompt,setPrompt]=useState(null);
   useEffect(()=>{
@@ -28,10 +29,25 @@ function useInstall(){
 const Icon=({name,size=16})=><SketchIcon name={name} size={size}/>;
 function Label({children,className='',...props}){return <SketchText variant="caption" {...props} className={'meta '+className}>{children}</SketchText>}
 
-function ProjectIndex({active,onSelect}){return <aside className="rail">
+function useRoomsMeta(refreshKey){
+  const [meta,setMeta]=useState({});
+  useEffect(()=>{if(!onPrivateHost)return;let alive=true;
+    getJSON('/api/rooms').then(data=>{if(!alive)return;const next={};for(const r of data.rooms||[])next[r.key]={count:r.count||0,lastMessageAt:r.lastMessageAt||null};setMeta(next)}).catch(()=>{});
+    return ()=>{alive=false}},[refreshKey]);
+  return meta;
+}
+function ProjectIndex({active,onSelect,meta}){const known=!!meta;const total=known?rooms.reduce((sum,r)=>sum+((meta[r.key]?.count)||0),0):null;
+  return <aside className="rail">
   <Label className="rail-label">Project index</Label>
-  <SketchSidebar className="project-index" aria-label="Projects and chats" width={216} value={active} onValueChange={onSelect} items={[{label:'Chalk',icon:'folder-open',defaultOpen:true,children:rooms.map(r=>({label:r.title,icon:r.icon,value:r.key}))}]}/>
-  <div className="rail-foot"><SketchDivider className="chalk-ink"/><Label>01 project / 03 chats</Label></div>
+  <nav className="project-index room-index" aria-label="Projects and chats">
+    <span className="room-group"><Icon name="folder-open"/><span>Chalk</span></span>
+    <ul className="room-list">{rooms.map(r=>{const info=meta?.[r.key];const when=info?.lastMessageAt?dayLabel(info.lastMessageAt):null;const count=info?.count||0;
+      return <li key={r.key}><button type="button" className={'room-row'+(active===r.key?' is-active':'')} aria-current={active===r.key?'page':undefined} onClick={()=>onSelect(r.key)}>
+        <span className="room-name"><Icon name={r.icon}/>{r.title}</span>
+        {known&&<span className="meta room-meta">{count?`${count} ${count===1?'message':'messages'}${when?' · '+when:''}`:'Empty'}</span>}
+      </button></li>})}</ul>
+  </nav>
+  <div className="rail-foot"><SketchDivider className="chalk-ink"/><Label>01 project / {String(rooms.length).padStart(2,'0')} chats{known?` / ${total} ${total===1?'message':'messages'}`:''}</Label></div>
 </aside>}
 
 const visibleInk = 'svg:first-child path[stroke]:not([stroke="none"])';
@@ -231,6 +247,7 @@ function useWorkspaceSize(){
 }
 function App(){const route=useRoute();const [lastRoom,setLastRoom]=useState(route.view==='room'?route.room:'board');const active=route.view==='settings'?lastRoom:route.room;const [mobile,setMobile]=useState(false);const [drafts,setDrafts]=useState({});const [reduced,setReduced]=useMotionChoice();const [scale,setScale]=useWorkspaceSize();const [light,setLight]=usePolarity();const [railWidth,setRailWidth]=usePanelWidth('chalk.rail-width',248,200,420);const [marginWidth,setMarginWidth]=usePanelWidth('chalk.margin-width',330,220,520);
   const thread=useThread(active);
+  const roomsMeta=useRoomsMeta(thread.checked||route.view);
   useChalkDraw(active,reduced);
   const room=rooms.find(r=>r.key===active); const selectRoom=key=>{setLastRoom(key);setMobile(false);location.hash=`#/room/${key}`};const install=useInstall();
   useEffect(()=>{if(route.view==='room')setLastRoom(route.room);},[route]);
@@ -240,10 +257,10 @@ function App(){const route=useRoute();const [lastRoom,setLastRoom]=useState(rout
   <SketchAppShell className={"workspace"+(route.view==='settings'?' no-rail':'')} sidebarWidth={248} header={<header className="masthead">
     <div className="wordmark"><SketchText variant="title" as="span">Chalk</SketchText><span className="mast-slash">/</span><Label className="brand-descriptor">Workspace</Label></div>
     <div className="mast-actions"><div className="mast-secondary">{install&&<SketchButton size="sm" variant="secondary" onClick={install} aria-label="Install Chalk">Install</SketchButton>}<Label>Build <span aria-hidden="true">/</span> {build}</Label></div><SketchButton variant="secondary" size="sm" aria-label="Settings" aria-current={route.view==='settings'?'page':undefined} onClick={openSettings}><Icon name="settings"/></SketchButton></div>
-  </header>} sidebar={route.view==='settings'?undefined:<><ProjectIndex active={active} onSelect={selectRoom}/><PanelHandle width={railWidth} setWidth={setRailWidth} min={200} max={420} label="Project index width" edge="right"/></>}>
+  </header>} sidebar={route.view==='settings'?undefined:<><ProjectIndex active={active} onSelect={selectRoom} meta={onPrivateHost?roomsMeta:null}/><PanelHandle width={railWidth} setWidth={setRailWidth} min={200} max={420} label="Project index width" edge="right"/></>}>
     {route.view==='settings'?<SettingsPage install={install} onBack={leaveSettings} reduced={reduced} onChange={setReduced} scale={scale} onScale={setScale} light={light} onPolarity={setLight}/>:<SketchSplitLayout className="desk" ratio={[4,1.35]} gap={0} left={<section className="conversation" aria-labelledby="thread-title">
       <header className="thread-top">
-        <SketchDrawer title="Projects" side="left" size={288} open={mobile} onOpenChange={setMobile} className="chalk-project-drawer" trigger={<SketchButton className="project-toggle" variant="secondary" size="sm" aria-label="Show projects"><Icon name="menu"/></SketchButton>}><SketchDrawerDescription className="visually-hidden">Project chats</SketchDrawerDescription><ProjectIndex active={active} onSelect={selectRoom}/></SketchDrawer>
+        <SketchDrawer title="Projects" side="left" size={288} open={mobile} onOpenChange={setMobile} className="chalk-project-drawer" trigger={<SketchButton className="project-toggle" variant="secondary" size="sm" aria-label="Show projects"><Icon name="menu"/></SketchButton>}><SketchDrawerDescription className="visually-hidden">Project chats</SketchDrawerDescription><ProjectIndex active={active} onSelect={selectRoom} meta={onPrivateHost?roomsMeta:null}/></SketchDrawer>
         <div className="thread-name"><Label>Chalk / Conversation</Label><SketchText id="thread-title" as="h1" variant="heading">{room.title}</SketchText></div>
         <div className="thread-controls">{thread.emulator&&<a className="emulator-link" href={thread.emulator.url} target="_blank" rel="noopener noreferrer"><Icon name="phone"/>Emulator</a>}{onPrivateHost&&<Label>{thread.error?'Offline':thread.checked?`Checked ${timeLabel(thread.checked)}`:'Checking'}</Label>}</div>
       </header>
