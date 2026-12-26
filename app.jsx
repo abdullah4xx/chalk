@@ -7,7 +7,7 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='19';
+const build='20';
 const rooms=[{key:'board',title:'The board',icon:'hash',messages:[]},{key:'design',title:'Design notes',icon:'message-square',messages:[]},{key:'build',title:'Build notes',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
@@ -194,7 +194,7 @@ function useRoute(){
 function SettingsPage({onBack,reduced,onChange,scale,onScale,light,onPolarity,install,canInstall}){
   return <div className="settings-page">
     <header className="settings-head">
-      <SketchButton variant="tertiary" size="sm" className="back-control" onClick={onBack} aria-label="Back to the conversation"><Icon name="arrow-left"/><span>Back</span></SketchButton>
+      <SketchButton variant="secondary" size="sm" className="back-control" onClick={onBack} aria-label="Back to the conversation"><Icon name="arrow-left"/><span>Back</span></SketchButton>
       <SketchText as="h1" variant="display">Settings</SketchText>
     </header>
     <SketchDivider className="chalk-ink"/>

@@ -167,3 +167,64 @@ a.landing-name:active{background:var(--sketch-border)}
   .landing-enter:hover,a.wordmark:hover,a.landing-name:hover,.mast-actions button:hover{background:transparent}
   .room-row:active,.landing-enter:active,a.wordmark:active,.landing-name:active,.mast-actions button:active,.landing-cta:active,.back-control:active{background:var(--sketch-border)}
 }
+
+/* ---- Affordance pass: every state drawn in the same chalk hand ---- */
+:root{--chalk-mark:#f0d49a;--chalk-mark-soft:rgba(240,212,154,.15);--chalk-touch:rgba(255,255,255,.07);--chalk-touch-press:rgba(255,255,255,.14);--chalk-scribble:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 8' preserveAspectRatio='none'%3E%3Cpath d='M1.5 5.3C17 2.5 32 6.7 48 4.3s30 2.1 45-1.2c8-.9 15 .7 24 1.5' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E")}
+html[data-theme="light"]{--chalk-mark:#9a6b12;--chalk-mark-soft:rgba(154,107,18,.12);--chalk-touch:rgba(0,0,0,.06);--chalk-touch-press:rgba(0,0,0,.12)}
+
+/* rows: hover lifts the paper, the chosen row is marked in chalk, not a grey slab */
+.room-row{position:relative;border-radius:0;transition:background .14s ease,color .14s ease}
+.room-row:hover{background:var(--chalk-touch)}
+.room-row:active{background:var(--chalk-touch-press)}
+.room-row.is-active{background:transparent}
+.room-row.is-active .room-name{color:var(--chalk-mark)}
+.room-row.is-active .room-meta{color:var(--chalk-mark)!important;opacity:.8}
+.room-row.is-active::after{content:"";position:absolute;left:8px;right:8px;bottom:1px;height:7px;color:var(--chalk-mark);background-color:currentColor;-webkit-mask-image:var(--chalk-scribble);mask-image:var(--chalk-scribble);-webkit-mask-size:100% 100%;mask-size:100% 100%;opacity:.9;pointer-events:none}
+
+/* skill packs / any accordion row: hover, press, and an open row that turns chalk */
+[data-accordion-trigger]{border-radius:0;transition:background .14s ease,color .14s ease}
+[data-accordion-trigger]:hover{background:var(--chalk-touch)!important}
+[data-accordion-trigger]:active{background:var(--chalk-touch-press)!important}
+[data-accordion-trigger][data-state="open"]{background:var(--chalk-mark-soft)!important}
+[data-accordion-trigger][data-state="open"] .pack-title span{color:var(--chalk-mark)!important}
+[data-accordion-trigger][data-state="open"] .pack-title b{color:var(--chalk-mark)!important;opacity:.85}
+[data-accordion-trigger][data-state="open"] svg{color:var(--chalk-mark)}
+[data-accordion-trigger] svg{transition:color .14s ease,transform .18s ease}
+[data-accordion-trigger]:hover svg{color:var(--chalk-mark)}
+
+/* switches: hover shows the hand, on is chalk */
+label[data-state]{transition:color .14s ease}
+label[data-state]:hover{--sketch-fg:var(--chalk-mark);color:var(--chalk-mark)!important}
+label[data-state]:active .sketch-toggle-track{filter:brightness(1.25)}
+label[data-state="on"]{--sketch-fg:var(--chalk-mark);color:var(--chalk-mark)!important}
+label[data-state="on"] .sketch-toggle-track{--sketch-fill-ghost:var(--chalk-mark-soft)}
+
+/* slider: the live value is chalk, the handle answers hover and focus */
+.scale-row output{color:var(--chalk-mark)!important}
+[role=slider]{transition:filter .14s ease}
+[role=slider]:hover{--sketch-fg:var(--chalk-mark);--sketch-fill-strong:var(--chalk-mark-soft)}
+[role=slider]:active{--sketch-fg:var(--chalk-mark);--sketch-fill-strong:var(--chalk-mark)}
+[role=slider]:focus-visible{outline:2px dashed var(--chalk-mark)!important;outline-offset:6px}
+
+/* anything you can press answers the press */
+.back-control{transition:background .14s ease}
+.chalk-settings [aria-label="Close"]:hover,.chalk-project-drawer [aria-label="Close"]:hover{background:var(--chalk-touch)!important;border-radius:2px}
+.chalk :is(button,a,[role=slider],input):focus-visible{outline:2px dashed var(--chalk-mark);outline-offset:3px}
+.mast-actions button:active,.project-toggle:active,.send-actions button:active,.back-control:active{background:var(--chalk-touch-press)!important;transform:translateY(1px)}
+.send-actions button,.mast-actions button,.project-toggle{transition:background .14s ease,transform .1s ease}
+
+@media(max-width:700px){
+  .composer .send-actions{flex-direction:row;align-items:center}
+  .send-actions button{min-width:44px;min-height:44px}
+  .mast-actions button,.project-toggle{min-width:44px;min-height:44px}
+  .back-control{min-height:44px;padding-inline:var(--tight)}
+  [data-accordion-trigger]{min-height:44px}
+  .room-row{padding-block:12px}
+  .chalk-project-drawer [aria-label="Close"]{min-width:44px;min-height:44px}
+}
+@media(hover:none){
+  .room-row:active,.room-row.is-active:active{background:var(--chalk-touch-press)}
+  [data-accordion-trigger]:active{background:var(--chalk-touch-press)!important}
+  label[data-state]:active{--sketch-fg:var(--chalk-mark);color:var(--chalk-mark)!important}
+  .mast-actions button:active,.project-toggle:active,.send-actions button:active{background:var(--chalk-touch-press)!important}
+}
