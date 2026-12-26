@@ -1,0 +1,21 @@
+{
+  "name": "chalk",
+  "version": "0.1.0",
+  "description": "",
+  "scripts": {
+    "dev": "vite --open /start.html",
+    "build": "vite build && node -e \"require('node:fs').renameSync('dist/start.html','dist/index.html')\""
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "blackchalk": "0.6.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "vite": "8.4.6"
+  },
+  "type": "module"
+}
