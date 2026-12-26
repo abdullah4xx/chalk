@@ -4,13 +4,13 @@
 
 A private workspace where you talk to the agent that answers for you, drawn in chalk. One owner, one password, three rooms, and a separate credential for the replies.
 
-![Chalk on a phone](docs/landing-phone.png)
+<img src="docs/landing-phone.png" width="320" alt="Chalk on a phone">
 
 ## Screenshots
 
 | The page people land on | The workspace behind the password |
 | --- | --- |
-| ![Desktop](docs/landing-desktop.png) | ![Workspace](docs/workspace-desktop.png) |
+| <img src="docs/landing-desktop.png" width="620" alt="The page people land on"> | <img src="docs/workspace-desktop.png" width="620" alt="The workspace behind the password"> |
 
 ## How it works
 

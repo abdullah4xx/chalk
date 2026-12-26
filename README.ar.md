@@ -4,13 +4,13 @@
 
 مساحة خاصة تتحدث فيها إلى الوكيل الذي يرد عنك، مرسومة بالطباشير. مالك واحد، وكلمة مرور واحدة، وثلاث غرف، ومفتاح منفصل للردود.
 
-![تشوك على الهاتف](docs/landing-phone.png)
+<img src="docs/landing-phone.png" width="320" alt="تشوك على الهاتف">
 
 ## لقطات الشاشة
 
 | الصفحة التي يصل إليها الزائر | المساحة خلف كلمة المرور |
 | --- | --- |
-| ![سطح المكتب](docs/landing-desktop.png) | ![المساحة](docs/workspace-desktop.png) |
+| <img src="docs/landing-desktop.png" width="620" alt="الصفحة التي يصل إليها الزائر"> | <img src="docs/workspace-desktop.png" width="620" alt="المساحة خلف كلمة المرور"> |
 
 ## كيف يعمل
 
