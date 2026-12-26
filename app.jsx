@@ -8,7 +8,7 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='09';
+const build='10';
 const rooms=[{key:'board',title:'The board',icon:'hash',messages:[]},{key:'design',title:'Design notes',icon:'message-square',messages:[]},{key:'build',title:'Build notes',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
@@ -173,7 +173,7 @@ function useRoute(){
   useEffect(()=>{const onHash=()=>setRoute(parse());window.addEventListener('hashchange',onHash);return()=>window.removeEventListener('hashchange',onHash);},[]);
   return route;
 }
-function SettingsPage({onBack,reduced,onChange,scale,onScale,light,onPolarity}){
+function SettingsPage({onBack,reduced,onChange,scale,onScale,light,onPolarity,install}){
   return <div className="settings-page">
     <header className="settings-head">
       <SketchButton variant="tertiary" size="sm" className="back-control" onClick={onBack} aria-label="Back to the conversation"><Icon name="arrow-left"/><span>Back</span></SketchButton>
@@ -188,6 +188,7 @@ function SettingsPage({onBack,reduced,onChange,scale,onScale,light,onPolarity}){
         <div className="preference-row"><SketchToggle checked={light} onCheckedChange={onPolarity} label="Light paper"/></div>
         <SketchDivider className="chalk-ink"/>
         <div className="preference-row"><SketchToggle checked={reduced} onCheckedChange={onChange} label="Reduce motion"/></div>
+        {install&&<><SketchDivider className="chalk-ink"/><div className="preference-row install-row"><SketchButton variant="secondary" size="sm" onClick={install}>Install Chalk</SketchButton></div></>}
         {onPrivateHost&&<><SketchDivider className="chalk-ink"/><form className="preference-row sign-out" method="post" action="/logout"><SketchButton type="submit" variant="secondary" size="sm">Sign out</SketchButton></form></>}
       </section>
       <section className="settings-section skills-section" aria-labelledby="skills-title">
@@ -239,9 +240,9 @@ function App(){const route=useRoute();const [lastRoom,setLastRoom]=useState(rout
   return <MotionConfig reducedMotion={reduced?'always':'user'}><SketchPaper className="chalk" data-build={build}>
   <SketchAppShell className={"workspace"+(route.view==='settings'?' no-rail':'')} sidebarWidth={248} header={<header className="masthead">
     <div className="wordmark"><SketchText variant="title" as="span">Chalk</SketchText><span className="mast-slash">/</span><Label className="brand-descriptor">Workspace</Label></div>
-    <div className="mast-actions">{install&&<SketchButton size="sm" variant="secondary" onClick={install} aria-label="Install Chalk">Install</SketchButton>}<Label>Build <span aria-hidden="true">/</span> {build}</Label><SketchButton variant="secondary" size="sm" aria-label="Settings" aria-current={route.view==='settings'?'page':undefined} onClick={openSettings}><Icon name="settings"/></SketchButton></div>
+    <div className="mast-actions"><div className="mast-secondary">{install&&<SketchButton size="sm" variant="secondary" onClick={install} aria-label="Install Chalk">Install</SketchButton>}<Label>Build <span aria-hidden="true">/</span> {build}</Label></div><SketchButton variant="secondary" size="sm" aria-label="Settings" aria-current={route.view==='settings'?'page':undefined} onClick={openSettings}><Icon name="settings"/></SketchButton></div>
   </header>} sidebar={route.view==='settings'?undefined:<><ProjectIndex active={active} onSelect={selectRoom}/><PanelHandle width={railWidth} setWidth={setRailWidth} min={200} max={420} label="Project index width" edge="right"/></>}>
-    {route.view==='settings'?<SettingsPage onBack={leaveSettings} reduced={reduced} onChange={setReduced} scale={scale} onScale={setScale} light={light} onPolarity={setLight}/>:<SketchSplitLayout className="desk" ratio={[4,1.35]} gap={0} left={<section className="conversation" aria-labelledby="thread-title">
+    {route.view==='settings'?<SettingsPage install={install} onBack={leaveSettings} reduced={reduced} onChange={setReduced} scale={scale} onScale={setScale} light={light} onPolarity={setLight}/>:<SketchSplitLayout className="desk" ratio={[4,1.35]} gap={0} left={<section className="conversation" aria-labelledby="thread-title">
       <header className="thread-top">
         <SketchDrawer title="Projects" side="left" size={288} open={mobile} onOpenChange={setMobile} className="chalk-project-drawer" trigger={<SketchButton className="project-toggle" variant="secondary" size="sm" aria-label="Show projects"><Icon name="menu"/></SketchButton>}><SketchDrawerDescription className="visually-hidden">Project chats</SketchDrawerDescription><ProjectIndex active={active} onSelect={selectRoom}/></SketchDrawer>
         <div className="thread-name"><Label>Chalk / Conversation</Label><SketchText id="thread-title" as="h1" variant="heading">{room.title}</SketchText></div>
