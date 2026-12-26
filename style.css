@@ -145,3 +145,25 @@ html[data-motion="reduced"] .thread-log,html[data-motion="reduced"] .blank,html[
   .landing-hero{align-content:center;padding-block:8px}
   .landing-preview{align-self:end}
 }
+
+/* the obvious things: everything pressable looks pressable, and focus is drawn */
+a.wordmark{display:flex;align-items:center;gap:var(--gutter);text-decoration:none;color:inherit;cursor:pointer;padding:4px 6px;margin-inline-start:-6px;border-radius:2px}
+a.wordmark:hover{background:var(--sketch-light)}
+a.wordmark:active{background:var(--sketch-border)}
+a.landing-name{text-decoration:none;color:inherit;cursor:pointer;display:inline-block;padding:2px 4px;margin-inline-start:-4px}
+a.landing-name:hover{background:var(--sketch-light)}
+a.landing-name:active{background:var(--sketch-border)}
+.landing-enter:hover{background:var(--sketch-light)}
+.landing-enter:active{background:var(--sketch-border)}
+.landing-cta:active{background:var(--sketch-border)}
+.room-row:active{background:var(--sketch-border)}
+.room-row:focus-visible,.landing-enter:focus-visible,.landing-cta:focus-visible,a.wordmark:focus-visible,a.landing-name:focus-visible{outline:2px dashed var(--sketch-fg);outline-offset:3px}
+.mast-actions button:hover,.back-control:hover,.emulator-link:hover{background:var(--sketch-light)}
+.mast-actions button:active,.back-control:active{background:var(--sketch-border)}
+.composer button:hover,.composer .attach:hover{background:var(--sketch-light)}
+@media (hover:none){
+  .room-row:hover{background:transparent}
+  .room-row.is-active{background:var(--sketch-light)}
+  .landing-enter:hover,a.wordmark:hover,a.landing-name:hover,.mast-actions button:hover{background:transparent}
+  .room-row:active,.landing-enter:active,a.wordmark:active,.landing-name:active,.mast-actions button:active,.landing-cta:active,.back-control:active{background:var(--sketch-border)}
+}

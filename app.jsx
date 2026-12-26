@@ -7,7 +7,7 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='18';
+const build='19';
 const rooms=[{key:'board',title:'The board',icon:'hash',messages:[]},{key:'design',title:'Design notes',icon:'message-square',messages:[]},{key:'build',title:'Build notes',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
@@ -259,7 +259,7 @@ function App(){const route=useRoute();const [lastRoom,setLastRoom]=useState(rout
   if(!onPrivateHost)return <MotionConfig reducedMotion={reduced?'always':'user'}><SketchPaper className="chalk landing-shell" data-build={build}><Landing/></SketchPaper></MotionConfig>;
   return <MotionConfig reducedMotion={reduced?'always':'user'}><SketchPaper className="chalk" data-build={build}>
   <SketchAppShell className={"workspace"+(route.view==='settings'?' no-rail':'')} sidebarWidth={248} header={<header className="masthead">
-    <div className="wordmark"><SketchText variant="title" as="span">Chalk</SketchText><span className="mast-slash">/</span><Label className="brand-descriptor">Workspace</Label></div>
+    <a className="wordmark" href="#/room/board" aria-label="Chalk workspace, back to the first room" onClick={()=>selectRoom('board')}><SketchText variant="title" as="span">Chalk</SketchText><span className="mast-slash">/</span><Label className="brand-descriptor">Workspace</Label></a>
     <div className="mast-actions"><div className="mast-secondary">{install&&<SketchButton size="sm" variant="secondary" onClick={install} aria-label="Install Chalk">Install</SketchButton>}<Label>Build <span aria-hidden="true">/</span> {build}</Label></div><SketchButton variant="secondary" size="sm" aria-label="Settings" aria-current={route.view==='settings'?'page':undefined} onClick={openSettings}><Icon name="settings"/></SketchButton></div>
   </header>} sidebar={route.view==='settings'?undefined:<><ProjectIndex active={active} onSelect={selectRoom} meta={onPrivateHost?roomsMeta:null}/><PanelHandle width={railWidth} setWidth={setRailWidth} min={200} max={420} label="Project index width" edge="right"/></>}>
     {route.view==='settings'?<SettingsPage install={install} canInstall={canInstall} onBack={leaveSettings} reduced={reduced} onChange={setReduced} scale={scale} onScale={setScale} light={light} onPolarity={setLight}/>:<SketchSplitLayout className="desk" ratio={[4,1.35]} gap={0} left={<section className="conversation" aria-labelledby="thread-title">
@@ -284,7 +284,7 @@ function Landing(){
   const enter=privateWorkspace;
   return <div className="landing">
     <header className="landing-head">
-      <SketchText variant="title" as="span" className="landing-name">Chalk</SketchText>
+      <a className="landing-name" href="./" aria-label="Chalk, home"><SketchText variant="title" as="span">Chalk</SketchText></a>
       <a className="landing-enter" href={enter}>Open workspace<Icon name="arrow-right"/></a>
     </header>
     <main className="landing-hero">
