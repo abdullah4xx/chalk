@@ -20,11 +20,11 @@ const bytes = (value) => Uint8Array.from(value.match(/.{2}/g)||[],s=>parseInt(s,
 async function key(secret,usage){return crypto.subtle.importKey('raw',encode.encode(`chalk/v1/${secret}`),{name:'HMAC',hash:'SHA-256'},false,usage);}
 async function mac(secret,text){return hex(await crypto.subtle.sign('HMAC',await key(secret,['sign']),encode.encode(text)));}
 async function verify(secret,signature,text){return /^[a-f0-9]{64}$/.test(signature)&&crypto.subtle.verify('HMAC',await key(secret,['verify']),bytes(signature),encode.encode(text));}
-const iterations=210000;
+const iterations=100000;
 const b64=(buffer)=>btoa(String.fromCharCode(...new Uint8Array(buffer)));
-async function slowHash(secret,saltBytes){
+async function slowHash(secret,saltBytes,rounds=iterations){
   const material=await crypto.subtle.importKey('raw',encode.encode(secret),'PBKDF2',false,['deriveBits']);
-  return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:saltBytes,iterations},material,256));
+  return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:saltBytes,iterations:rounds},material,256));
 }
 function parseHash(value){
   const match=/^pbkdf2\$(\d{5,7})\$([A-Za-z0-9+/=]{8,})\$([A-Za-z0-9+/=]{40,})$/.exec(value||'');
@@ -35,7 +35,7 @@ async function passwordMatches(env,presented){
   if(typeof presented!=='string'||presented.length<8||presented.length>200)return false;
   const stored=parseHash(env.OWNER_PASSWORD_HASH);
   if(stored){
-    const derived=await slowHash(presented,stored.salt);
+    const derived=await slowHash(presented,stored.salt,stored.iterations);
     if(derived.length!==stored.hash.length)return false;
     let diff=0;for(let i=0;i<derived.length;i++)diff|=derived[i]^stored.hash[i];
     return diff===0;
@@ -293,5 +293,5 @@ export default {async fetch(request,env){
     if(url.pathname==='/app'&&request.method==='GET')return role?await app(env,url.origin):redirect('/login');
     if(url.pathname.startsWith('/api/')){if(!role)throw new HttpError(401,'Sign-in required');return await api(request,url,env,role);}
     throw new HttpError(404,'Not found');
-  }catch(error){if(error instanceof HttpError)return json({error:error.message},error.status);return json({error:'Workspace unavailable',detail:String(error&&error.stack||error).slice(0,300)},503);}
+  }catch(error){if(error instanceof HttpError)return json({error:error.message},error.status);return json({error:'Workspace unavailable'},503);}
 }};
