@@ -7,7 +7,7 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='16';
+const build='17';
 const rooms=[{key:'board',title:'The board',icon:'hash',messages:[]},{key:'design',title:'Design notes',icon:'message-square',messages:[]},{key:'build',title:'Build notes',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk.cc.cd/';
@@ -256,6 +256,7 @@ function App(){const route=useRoute();const [lastRoom,setLastRoom]=useState(rout
   useEffect(()=>{if(route.view==='room')setLastRoom(route.room);},[route]);
   const openSettings=()=>{location.hash='#/settings'};
   const leaveSettings=()=>{if(history.length>1&&document.referrer!=='')history.back();else location.hash=`#/room/${lastRoom}`};
+  if(!onPrivateHost)return <MotionConfig reducedMotion={reduced?'always':'user'}><SketchPaper className="chalk landing-shell" data-build={build}><Landing/></SketchPaper></MotionConfig>;
   return <MotionConfig reducedMotion={reduced?'always':'user'}><SketchPaper className="chalk" data-build={build}>
   <SketchAppShell className={"workspace"+(route.view==='settings'?' no-rail':'')} sidebarWidth={248} header={<header className="masthead">
     <div className="wordmark"><SketchText variant="title" as="span">Chalk</SketchText><span className="mast-slash">/</span><Label className="brand-descriptor">Workspace</Label></div>
@@ -279,4 +280,32 @@ function App(){const route=useRoute();const [lastRoom,setLastRoom]=useState(rout
     </aside></>}/>}
   </SketchAppShell>
   </SketchPaper></MotionConfig>}
+function Landing(){
+  const enter=privateWorkspace;
+  return <div className="landing">
+    <header className="landing-head">
+      <SketchText variant="title" as="span" className="landing-name">Chalk</SketchText>
+      <a className="landing-enter" href={enter}>Open workspace<Icon name="arrow-right"/></a>
+    </header>
+    <main className="landing-hero">
+      <div className="landing-say">
+        <SketchText as="h1" variant="display" className="landing-title">A quiet room for the work you hand off.</SketchText>
+        <div className="landing-rule"><SketchDivider className="chalk-ink"/></div>
+        <a className="landing-cta" href={enter}><span>Open the workspace</span><Icon name="arrow-right"/></a>
+      </div>
+      <div className="landing-figure"><Character position="board"/></div>
+    </main>
+    <section className="landing-preview" aria-label="The workspace">
+      <div className="preview-rail">
+        <Label>Project index</Label>
+        {rooms.map(r=><span className="preview-room" key={r.key}><Icon name={r.icon}/>{r.title}</span>)}
+      </div>
+      <div className="preview-thread">
+        <Label>Chalk / conversation</Label>
+        <span className="preview-title">The board</span>
+        <div className="preview-composer"><span>Message…</span><Icon name="arrow-up"/></div>
+      </div>
+    </section>
+  </div>;
+}
 createRoot(document.getElementById('root')).render(<App/>);
