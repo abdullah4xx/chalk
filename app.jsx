@@ -7,7 +7,7 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='22';
+const build='23';
 const rooms=[{key:'board',title:'The board',purpose:'What you hand off.',icon:'hash',messages:[]},{key:'design',title:'Design notes',purpose:'How it should look.',icon:'message-square',messages:[]},{key:'build',title:'Build notes',purpose:'What got shipped.',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
@@ -133,7 +133,7 @@ function useThread(key){
       finally{busy=false;}
     };
     const checkEmulator=async()=>{try{const data=await getJSON(`${q}/emulator`,options);if(!controller.signal.aborted)setEmulator(data.emulator?{...data.emulator,key}:null);}catch{if(!controller.signal.aborted)setEmulator(null);}};
-    const refresh=()=>{if(document.visibilityState==='visible'){void read();void checkEmulator();}};
+    let ticks=0;const refresh=()=>{if(document.visibilityState!=='visible')return;void read();if(++ticks%4===0)void checkEmulator();};
     void read();void checkEmulator();const timer=setInterval(refresh,15000);const expiryTimer=setInterval(()=>setEmulator(old=>old&&Date.parse(old.expiresAt)<=Date.now()?null:old),1000);
     document.addEventListener('visibilitychange',refresh);
     return ()=>{controller.abort();clearInterval(timer);clearInterval(expiryTimer);document.removeEventListener('visibilitychange',refresh);};
