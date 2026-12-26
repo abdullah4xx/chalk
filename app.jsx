@@ -7,7 +7,7 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='15';
+const build='16';
 const rooms=[{key:'board',title:'The board',icon:'hash',messages:[]},{key:'design',title:'Design notes',icon:'message-square',messages:[]},{key:'build',title:'Build notes',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk.cc.cd/';
@@ -16,15 +16,18 @@ const timeLabel=(value)=>new Intl.DateTimeFormat(undefined,{hour:'2-digit',minut
 const dayLabel=(value)=>{if(!value)return null;const d=new Date(value),now=new Date();const same=d.toDateString()===now.toDateString();const yesterday=new Date(now);yesterday.setDate(now.getDate()-1);if(same)return timeLabel(value);if(d.toDateString()===yesterday.toDateString())return 'Yesterday';return new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short'}).format(d)};
 function useInstall(){
   const [prompt,setPrompt]=useState(null);
+  const [installed,setInstalled]=useState(()=>window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true);
   useEffect(()=>{
-    if(onPrivateHost)return;
     const onPrompt=event=>{event.preventDefault();setPrompt(event);};
-    const onInstalled=()=>setPrompt(null);
+    const onInstalled=()=>{setPrompt(null);setInstalled(true);};
     window.addEventListener('beforeinstallprompt',onPrompt);window.addEventListener('appinstalled',onInstalled);
-    if('serviceWorker' in navigator&&location.protocol==='https:')void navigator.serviceWorker.register('./sw.js').catch(()=>{});
-    return ()=>{window.removeEventListener('beforeinstallprompt',onPrompt);window.removeEventListener('appinstalled',onInstalled);};
+    const mode=window.matchMedia('(display-mode: standalone)');
+    const onMode=()=>setInstalled(mode.matches);
+    mode.addEventListener?.('change',onMode);
+    if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))void navigator.serviceWorker.register('./sw.js').catch(()=>{});
+    return ()=>{window.removeEventListener('beforeinstallprompt',onPrompt);window.removeEventListener('appinstalled',onInstalled);mode.removeEventListener?.('change',onMode);};
   },[]);
-  return prompt?async()=>{setPrompt(null);try{await prompt.prompt();}catch{/* A browser offer may expire. */}}:null;
+  return {installed,canInstall:!!prompt&&!installed,ask:async()=>{if(!prompt)return;const offer=prompt;setPrompt(null);try{await offer.prompt();}catch{/* a browser offer may expire */}}};
 }
 const Icon=({name,size=16})=><SketchIcon name={name} size={size}/>;
 function Label({children,className='',...props}){return <SketchText variant="caption" {...props} className={'meta '+className}>{children}</SketchText>}
@@ -183,12 +186,12 @@ function usePolarity(){
   return [light,setLight];
 }
 function useRoute(){
-  const parse=()=>{const m=location.hash.match(/^#\/(settings|room)(?:\/(board|design|build))?$/);return m?{view:m[1],room:m[2]||'board'}:{view:'room',room:'board'};};
+  const parse=()=>{const m=location.hash.match(/^#\/(settings|room)(?:\/(board|design|build))?$/);if(m)return {view:m[1],room:m[2]||'board'};const saved=localStorage.getItem('chalk.room');return {view:'room',room:rooms.some(r=>r.key===saved)?saved:'board'};};
   const [route,setRoute]=useState(parse);
   useEffect(()=>{const onHash=()=>setRoute(parse());window.addEventListener('hashchange',onHash);return()=>window.removeEventListener('hashchange',onHash);},[]);
   return route;
 }
-function SettingsPage({onBack,reduced,onChange,scale,onScale,light,onPolarity,install}){
+function SettingsPage({onBack,reduced,onChange,scale,onScale,light,onPolarity,install,canInstall}){
   return <div className="settings-page">
     <header className="settings-head">
       <SketchButton variant="tertiary" size="sm" className="back-control" onClick={onBack} aria-label="Back to the conversation"><Icon name="arrow-left"/><span>Back</span></SketchButton>
@@ -203,7 +206,7 @@ function SettingsPage({onBack,reduced,onChange,scale,onScale,light,onPolarity,in
         <div className="preference-row"><SketchToggle checked={light} onCheckedChange={onPolarity} label="Light paper"/></div>
         <SketchDivider className="chalk-ink"/>
         <div className="preference-row"><SketchToggle checked={reduced} onCheckedChange={onChange} label="Reduce motion"/></div>
-        {install&&<><SketchDivider className="chalk-ink"/><div className="preference-row install-row"><SketchButton variant="secondary" size="sm" onClick={install}>Install Chalk</SketchButton></div></>}
+        {canInstall&&install&&<><SketchDivider className="chalk-ink"/><div className="preference-row install-row"><SketchButton variant="secondary" size="sm" onClick={install}>Install Chalk</SketchButton></div></>}
         {onPrivateHost&&<><SketchDivider className="chalk-ink"/><form className="preference-row sign-out" method="post" action="/logout"><SketchButton type="submit" variant="secondary" size="sm">Sign out</SketchButton></form></>}
       </section>
       <section className="settings-section skills-section" aria-labelledby="skills-title">
@@ -249,7 +252,7 @@ function App(){const route=useRoute();const [lastRoom,setLastRoom]=useState(rout
   const thread=useThread(active);
   const roomsMeta=useRoomsMeta(thread.checked||route.view);
   useChalkDraw(active,reduced);
-  const room=rooms.find(r=>r.key===active); const selectRoom=key=>{setLastRoom(key);setMobile(false);location.hash=`#/room/${key}`};const install=useInstall();
+  const room=rooms.find(r=>r.key===active); const selectRoom=key=>{setLastRoom(key);setMobile(false);try{localStorage.setItem('chalk.room',key)}catch{}location.hash=`#/room/${key}`};const {canInstall,ask:install}=useInstall();
   useEffect(()=>{if(route.view==='room')setLastRoom(route.room);},[route]);
   const openSettings=()=>{location.hash='#/settings'};
   const leaveSettings=()=>{if(history.length>1&&document.referrer!=='')history.back();else location.hash=`#/room/${lastRoom}`};
@@ -258,7 +261,7 @@ function App(){const route=useRoute();const [lastRoom,setLastRoom]=useState(rout
     <div className="wordmark"><SketchText variant="title" as="span">Chalk</SketchText><span className="mast-slash">/</span><Label className="brand-descriptor">Workspace</Label></div>
     <div className="mast-actions"><div className="mast-secondary">{install&&<SketchButton size="sm" variant="secondary" onClick={install} aria-label="Install Chalk">Install</SketchButton>}<Label>Build <span aria-hidden="true">/</span> {build}</Label></div><SketchButton variant="secondary" size="sm" aria-label="Settings" aria-current={route.view==='settings'?'page':undefined} onClick={openSettings}><Icon name="settings"/></SketchButton></div>
   </header>} sidebar={route.view==='settings'?undefined:<><ProjectIndex active={active} onSelect={selectRoom} meta={onPrivateHost?roomsMeta:null}/><PanelHandle width={railWidth} setWidth={setRailWidth} min={200} max={420} label="Project index width" edge="right"/></>}>
-    {route.view==='settings'?<SettingsPage install={install} onBack={leaveSettings} reduced={reduced} onChange={setReduced} scale={scale} onScale={setScale} light={light} onPolarity={setLight}/>:<SketchSplitLayout className="desk" ratio={[4,1.35]} gap={0} left={<section className="conversation" aria-labelledby="thread-title">
+    {route.view==='settings'?<SettingsPage install={install} canInstall={canInstall} onBack={leaveSettings} reduced={reduced} onChange={setReduced} scale={scale} onScale={setScale} light={light} onPolarity={setLight}/>:<SketchSplitLayout className="desk" ratio={[4,1.35]} gap={0} left={<section className="conversation" aria-labelledby="thread-title">
       <header className="thread-top">
         <SketchDrawer title="Projects" side="left" size={288} open={mobile} onOpenChange={setMobile} className="chalk-project-drawer" trigger={<SketchButton className="project-toggle" variant="secondary" size="sm" aria-label="Show projects"><Icon name="menu"/></SketchButton>}><SketchDrawerDescription className="visually-hidden">Project chats</SketchDrawerDescription><ProjectIndex active={active} onSelect={selectRoom} meta={onPrivateHost?roomsMeta:null}/></SketchDrawer>
         <div className="thread-name"><Label>Chalk / Conversation</Label><SketchText id="thread-title" as="h1" variant="heading">{room.title}</SketchText></div>
