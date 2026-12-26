@@ -67,6 +67,15 @@ async function body(request,limit){
   return new TextDecoder('utf-8',{fatal:true}).decode(joined);
 }
 function checkOrigin(request,url,allowBearer=false){const origin=request.headers.get('origin');if(origin===url.origin)return;if(!origin&&allowBearer&&request.headers.has('authorization')&&!request.headers.has('sec-fetch-site'))return;throw new HttpError(403,'Origin not allowed');}
+async function rateLimit(request,env,scope,id,limit,windowMs){
+  const now=Date.now();
+  const key=await mac(env.REPLY_KEY,`limit/${scope}/${id}/${Math.floor(now/windowMs)}`);
+  const row=await env.DB.prepare('SELECT attempts FROM login_limits WHERE id=?').bind(key).first();
+  if(row?.attempts>=limit)return false;
+  await env.DB.prepare('INSERT INTO login_limits(id,attempts,expires_at) VALUES(?,1,?) ON CONFLICT(id) DO UPDATE SET attempts=attempts+1 WHERE attempts<?').bind(key,now+windowMs*2,limit).run();
+  if(!row)await env.DB.prepare('DELETE FROM login_limits WHERE expires_at<?').bind(now).run();
+  return true;
+}
 function loginForm(role,error=''){
   const isOwner=role==='owner';const route=isOwner?'/login':'/relay';
   return `<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chalk</title><style>
