@@ -120,6 +120,22 @@ async function login(request,url,env,role){
   const token=await newSession(env,role);
   return redirect('/app',{'Set-Cookie':cookie(token,lifetime)});
 }
+const toMessage = ({id,room,role,client_id,text,created_at,file_name,file_size})=>({id,room,role,clientId:client_id,text:text===emptyAttachmentText&&file_name?'':text,createdAt:new Date(created_at).toISOString(),file:file_name?{name:file_name,size:file_size,url:`/api/rooms/${room}/files/${id}`}:null});
+function decodeAttachment(data){
+  if(data===undefined||data===null)return null;
+  if(typeof data?.name!=='string'||data.name.length<1||data.name.length>160||/[\x00-\x1F\x7F/\\]/.test(data.name))throw new HttpError(400,'Invalid filename');
+  if(typeof data.base64!=='string'||data.base64.length>Math.ceil(attachmentLimit/3)*4||!/^[A-Za-z0-9+/]+={0,2}$/.test(data.base64)||data.base64.length%4)throw new HttpError(413,'File limit: 256 KiB');
+  let fileBytes;try{fileBytes=Uint8Array.from(atob(data.base64),c=>c.charCodeAt(0));}catch{throw new HttpError(400,'Invalid file');}
+  if(!fileBytes.byteLength||fileBytes.byteLength>attachmentLimit)throw new HttpError(413,'File limit: 256 KiB');
+  return {name:data.name,b64:data.base64,fileBytes};
+}
+async function liveEmulator(){
+  try{const response=await fetch(new URL('state',emulatorHome), {redirect:'error',cache:'no-store',signal:AbortSignal.timeout(2500)});if(!response.ok)return null;
+    const state=await response.json();const expiry=Date.parse(state.expires_at);const heartbeat=Date.parse(state.heartbeat);
+    if(state.status!=='live'||typeof state.started_at!=='string'||!state.started_at||!Number.isFinite(expiry)||expiry<=Date.now()||!Number.isFinite(heartbeat)||heartbeat<Date.now()-120000)return null;
+    return {url:emulatorHome,expiresAt:new Date(expiry).toISOString(),sessionStamp:state.started_at};
+  }catch{return null;}
+}
 async function api(request,url,env,role){
   if(url.pathname==='/api/rooms'&&request.method==='GET')return json({rooms,role,attachmentLimit});
   const fileMatch=url.pathname.match(/^\/api\/rooms\/(board|design|build)\/files\/(\d{1,12})$/);
@@ -169,6 +185,7 @@ async function api(request,url,env,role){
   const digest=file?hex(await crypto.subtle.digest('SHA-256',file.fileBytes)):null;
   const write=await env.DB.prepare('INSERT INTO messages(room,role,client_id,text,created_at,file_name,file_size,file_digest,file_data) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(room,role,client_id) DO NOTHING').bind(room,role,clientId,storedText,Date.now(),file?.name??null,file?.fileBytes.byteLength??null,digest,file?.b64??null).run();
   const stored=await env.DB.prepare(`SELECT ${messageColumns} FROM messages WHERE room=? AND role=? AND client_id=?`).bind(room,role,clientId).first();
+  if(!stored)throw new HttpError(503,'Could not store message');
   if(stored.text!==storedText||stored.file_name!==(file?.name??null)||stored.file_digest!==digest)throw new HttpError(409,'Already used');
   return json({message:toMessage(stored)},write.meta.changes?201:200);
 }
