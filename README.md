@@ -4,6 +4,8 @@ A monochrome workspace for project chats, drawn with [blackchalk](https://www.bl
 
 The public preview uses fictional exchanges. Its composer copies a draft instead of sending it. No private chat history, account credentials, or agent routing IDs are published.
 
+On phones, open the project drawer to switch chats. In tablet landscape the project index stays open beside the conversation. Settings lets you scale the text and character together (85–125%) and tone down motion. The character uses the original charcoal drawing with its paper removed and its tones inverted.
+
 ## Run locally
 
 ```sh
@@ -16,6 +18,6 @@ npm run build
 
 ## بالعربي
 
-Chalk واجهة لمحادثات المشاريع بتصميم طبشوري أبيض وأسود. النسخة العامة فيها محادثات تجريبية، ومربع الكتابة ينسخ المسودة من غير إرسال. سجل المحادثات الخاص وبيانات الدخول ومعرّفات الجلسات الحقيقية مش منشورة.
+Chalk واجهة لمحادثات المشاريع بتصميم طبشوري أبيض وأسود. النسخة العامة فيها محادثات تجريبية، ومربع الكتابة ينسخ المسودة من غير إرسال. من الإعدادات تقدر تكبّر الخط والشخصية مع بعض، أو تقلّل الحركة. سجل المحادثات الخاص وبيانات الدخول ومعرّفات الجلسات الحقيقية مش منشورة.
 
 شغّل أوامر التثبيت والتشغيل اللي فوق لتجربة الموقع محليًا. الترخيص: MIT.
