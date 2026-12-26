@@ -1,5 +1,5 @@
 const rooms = [{key:'board',title:'The board'},{key:'design',title:'Design notes'},{key:'build',title:'Build notes'}];
-const safeHeaders = {'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
+const safeHeaders = {'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','X-Frame-Options':'DENY','Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
 const encode = new TextEncoder();
 const cookieName = '__Host-chalk';
 const attachmentLimit = 262144;
@@ -14,7 +14,7 @@ class HttpError extends Error { constructor(status,message){super(message);this.
 function json(value,status=200){return new Response(JSON.stringify(value),{status,headers:{...safeHeaders,'Content-Type':'application/json; charset=utf-8'}});}
 function html(value,status=200,extra={},app=false){return new Response(value,{status,headers:{...safeHeaders,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':`default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; ${app?"script-src 'unsafe-inline'; connect-src 'self';":""}`,...extra}});}
 function redirect(location,extra={}){return new Response(null,{status:303,headers:{...safeHeaders,location,...extra}});}
-const cookie = (value,duration) => `${cookieName}=${value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${duration}`;
+const cookie = (value,duration) => `${cookieName}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${duration}`;
 const hex = (buf) => Array.from(new Uint8Array(buf), n=>n.toString(16).padStart(2,'0')).join('');
 const bytes = (value) => Uint8Array.from(value.match(/.{2}/g)||[],s=>parseInt(s,16));
 async function key(secret,usage){return crypto.subtle.importKey('raw',encode.encode(`chalk/v1/${secret}`),{name:'HMAC',hash:'SHA-256'},false,usage);}
@@ -77,7 +77,21 @@ async function body(request,limit){
   const joined=new Uint8Array(total);let offset=0;for(const item of chunks){joined.set(item,offset);offset+=item.byteLength;}
   return new TextDecoder('utf-8',{fatal:true}).decode(joined);
 }
-function checkOrigin(request,url,allowBearer=false){const origin=request.headers.get('origin');if(origin===url.origin)return;if(!origin&&allowBearer&&request.headers.has('authorization')&&!request.headers.has('sec-fetch-site'))return;throw new HttpError(403,'Origin not allowed');}
+const publicOrigins = ['https://abdullah4xx.github.io'];
+function allowedOrigins(env,url){
+  const list = new Set([url.origin, ...publicOrigins]);
+  for (const extra of String(env?.ALLOWED_ORIGINS || '').split(',')) { const value = extra.trim().replace(/\/$/, ''); if (value) list.add(value); }
+  return list;
+}
+function checkOrigin(request,url,env,{allowBearer=false,allowPublic=false}={}){
+  const origin = request.headers.get('origin');
+  const site = request.headers.get('sec-fetch-site');
+  const allowed = allowPublic ? allowedOrigins(env,url) : new Set([url.origin]);
+  if (origin && origin !== 'null' && allowed.has(origin)) return;
+  if ((!origin || origin === 'null') && site === 'same-origin') return;
+  if (!origin && allowBearer && request.headers.has('authorization') && !site) return;
+  throw new HttpError(403,'Origin not allowed');
+}
 async function rateLimit(request,env,scope,id,limit,windowMs){
   const now=Date.now();
   const key=await mac(env.REPLY_KEY,`limit/${scope}/${id}/${Math.floor(now/windowMs)}`);
@@ -127,11 +141,12 @@ function loginForm(role,error='',nonce=''){
     <div class="box"><svg viewBox="0 0 320 46" preserveAspectRatio="none" aria-hidden="true"><path d="M4 5 C90 1 210 8 316 4 C318 16 315 30 317 41 C220 45 100 40 4 43 C2 30 5 16 4 5 Z" fill="none" stroke="var(--line)" stroke-width="1.4"/></svg><button type="submit"><span>Sign in</span></button></div>
     ${error?`<p class="error" role="alert">${error}</p>`:''}
   </form>
-    <script nonce="${nonce}">
+      <script nonce="${nonce}">
   (() => {
     const field = document.getElementById('secret');
     const toggle = document.getElementById('reveal');
-    if (!field || !toggle) return;
+    const form = field && field.form;
+    if (!field || !toggle || !form) return;
     toggle.addEventListener('click', (event) => {
       event.preventDefault();
       const shown = field.type === 'text';
@@ -143,6 +158,10 @@ function loginForm(role,error='',nonce=''){
       field.focus({ preventScroll: true });
       if (start !== null) { try { field.setSelectionRange(start, end); } catch (error) {} }
     });
+    form.addEventListener('submit', () => {
+      const submit = form.querySelector('button[type="submit"]');
+      if (submit) { submit.disabled = true; submit.setAttribute('aria-disabled', 'true'); }
+    });
   })();
   </script>
   </main></html>`;
@@ -151,7 +170,7 @@ const loginCsp=nonce=>`default-src 'none'; frame-ancestors 'none'; base-uri 'non
 async function login(request,url,env,role){
   if(request.method==='GET'){const nonce=b64(crypto.getRandomValues(new Uint8Array(12)));return html(loginForm(role,'',nonce),200,{'Content-Security-Policy':loginCsp(nonce)});}
   if(request.method!=='POST')throw new HttpError(405,'Method not allowed');
-  checkOrigin(request,url);
+  checkOrigin(request,url,env,{allowPublic:true});
   if(!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'))throw new HttpError(415,'Unsupported format');
   const ip=request.headers.get('cf-connecting-ip')||'unknown';
   if(!await rateLimit(request,env,'ip',ip,8,600000)||!await rateLimit(request,env,'account',role,10,900000))
@@ -183,7 +202,7 @@ async function api(request,url,env,role){
     if(role!=='owner')throw new HttpError(403,'Owner only');
     if(request.method==='GET'){const rows=await env.DB.prepare('SELECT id,label,role,created_at,revoked FROM api_keys ORDER BY created_at').all();return json({keys:rows.results.map(({id,label,role,created_at,revoked})=>({id,label,role,createdAt:new Date(created_at).toISOString(),revoked:!!revoked}))});}
     if(request.method==='POST'){
-      checkOrigin(request,url);
+      checkOrigin(request,url,env);
       let bodyValue;try{bodyValue=JSON.parse(await body(request,512));}catch{throw new HttpError(400,'Invalid key');}
       const label=typeof bodyValue?.label==='string'?bodyValue.label.slice(0,60):'';
       if(!label)throw new HttpError(400,'Label required');
@@ -197,7 +216,7 @@ async function api(request,url,env,role){
   const keyMatch=url.pathname.match(/^\/api\/keys\/([0-9a-f-]{36})$/);
   if(keyMatch&&request.method==='DELETE'){
     if(role!=='owner')throw new HttpError(403,'Owner only');
-    checkOrigin(request,url);
+    checkOrigin(request,url,env);
     await env.DB.prepare('UPDATE api_keys SET revoked=1 WHERE id=?').bind(keyMatch[1]).run();
     return json({revoked:true});
   }
@@ -220,7 +239,7 @@ async function api(request,url,env,role){
       return json({emulator:live?.sessionStamp===binding?.session_stamp?live:null});
     }
     if(request.method!=='POST'||role!=='assistant')throw new HttpError(403,'Not allowed');
-    checkOrigin(request,url,true);
+    checkOrigin(request,url,env,{allowBearer:true});
     let bodyValue;try{bodyValue=JSON.parse(await body(request,1024));}catch{throw new HttpError(400,'Invalid session');}
     if(bodyValue?.sessionStamp===null){await env.DB.prepare('DELETE FROM emulator_rooms WHERE room=?').bind(room).run();return json({emulator:null});}
     const live=await liveEmulator();if(!live||bodyValue?.sessionStamp!==live.sessionStamp)throw new HttpError(409,'Session not live');
@@ -239,7 +258,7 @@ async function api(request,url,env,role){
     return json({room,messages:entries.map(toMessage),more,checkedAt:new Date().toISOString()});
   }
   if(request.method!=='POST')throw new HttpError(405,'Method not allowed');
-  checkOrigin(request,url,role==='assistant');
+  checkOrigin(request,url,env,{allowBearer:role==='assistant'});
   if(request.headers.get('content-type')?.split(';')[0]!=='application/json')throw new HttpError(415,'Unsupported format');
   let parsed;try{parsed=JSON.parse(await body(request,386000));}catch(error){if(error instanceof HttpError)throw error;throw new HttpError(400,'Invalid message');}
   const {clientId,text,attachment}=parsed||{};
@@ -269,7 +288,7 @@ export default {async fetch(request,env){
     if(url.pathname==='/')return redirect('/app');
     if(url.pathname==='/login')return await login(request,url,env,'owner');
     if(url.pathname==='/relay')return await login(request,url,env,'assistant');
-    if(url.pathname==='/logout'&&request.method==='POST'){checkOrigin(request,url);const token=request.headers.get('cookie')?.split(/;\s*/).find(s=>s.startsWith(`${cookieName}=`))?.slice(cookieName.length+1);if(token)await env.DB.prepare('UPDATE sessions SET revoked=1 WHERE id=?').bind(await mac(env.REPLY_KEY,token)).run();return redirect('/login',{'Set-Cookie':cookie('',0)});}
+    if(url.pathname==='/logout'&&request.method==='POST'){checkOrigin(request,url,env);const token=request.headers.get('cookie')?.split(/;\s*/).find(s=>s.startsWith(`${cookieName}=`))?.slice(cookieName.length+1);if(token)await env.DB.prepare('UPDATE sessions SET revoked=1 WHERE id=?').bind(await mac(env.REPLY_KEY,token)).run();return redirect('/login',{'Set-Cookie':cookie('',0)});}
     const role=await actor(request,env);
     if(url.pathname==='/app'&&request.method==='GET')return role?await app(env,url.origin):redirect('/login');
     if(url.pathname.startsWith('/api/')){if(!role)throw new HttpError(401,'Sign-in required');return await api(request,url,env,role);}
