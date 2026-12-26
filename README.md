@@ -2,11 +2,9 @@
 
 A monochrome workspace for project chats, drawn with [blackchalk](https://www.blackchalk.design/).
 
-The public preview uses fictional exchanges. Its composer copies a draft instead of sending it. No private chat history, account credentials, or agent routing IDs are published.
+The Pages shell includes the installable interface and settings. The signed-in workspace serves the same interface and keeps conversations and files on Cloudflare. A message may carry one file up to 256 KiB. The shell works offline; sending and reading private chat history need a network connection.
 
-On phones, open the project drawer to switch chats. In tablet landscape the project index stays open beside the conversation. Settings lets you scale the text and character together (85–125%) and tone down motion. The character uses the original charcoal drawing with its paper removed and its tones inverted.
-
-## Run locally
+## Development
 
 ```sh
 npm ci
@@ -14,10 +12,10 @@ npm run dev
 npm run build
 ```
 
-`npm run build` produces `dist/index.html`, the standalone page deployed to GitHub Pages. Edit `app.jsx` and `style.css` rather than the generated `index.html`.
+`app.jsx` contains the interface. `worker.mjs` implements the authenticated chat API. `schema.sql` and `migrate-live.sql` set up D1. Before deploying the Worker, supply `CHALK_DB_ID` in the build environment and set the `OWNER_PASSWORD` and `REPLY_KEY` as Worker secrets, never in source.
 
 ## بالعربي
 
-Chalk واجهة لمحادثات المشاريع بتصميم طبشوري أبيض وأسود. النسخة العامة فيها محادثات تجريبية، ومربع الكتابة ينسخ المسودة من غير إرسال. من الإعدادات تقدر تكبّر الخط والشخصية مع بعض، أو تقلّل الحركة. سجل المحادثات الخاص وبيانات الدخول ومعرّفات الجلسات الحقيقية مش منشورة.
+Chalk واجهة طبشورية لمحادثات المشاريع. الإعدادات بتغيّر الحجم، وتعكس الأبيض والأسود، وتعرض المهارات. ثبت الواجهة من المتصفح لو زر التثبيت ظهر. فتح الواجهة ممكن من غير إنترنت، والمحادثات الخاصة والإرسال محتاجين اتصال. حد الملف الواحد ٢٥٦ كيلوبايت.
 
-شغّل أوامر التثبيت والتشغيل اللي فوق لتجربة الموقع محليًا. الترخيص: MIT.
+الترخيص: MIT.

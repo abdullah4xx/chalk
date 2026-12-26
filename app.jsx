@@ -1,18 +1,31 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {MotionConfig} from 'motion/react';
-import {SketchPaper,SketchText,SketchButton,SketchAppShell,SketchSidebar,SketchSplitLayout,SketchDivider,SketchIcon,SketchOutline,SketchBadge,SketchTextarea,SketchDrawer,SketchDrawerDescription,SketchToggle,SketchSlider} from 'blackchalk';
+import {SketchPaper,SketchText,SketchButton,SketchAppShell,SketchSidebar,SketchSplitLayout,SketchDivider,SketchIcon,SketchOutline,SketchBadge,SketchTextarea,SketchDrawer,SketchDrawerDescription,SketchToggle,SketchSlider,SketchAccordion,SketchSearchInput} from 'blackchalk';
 import 'blackchalk/styles.css';
 import 'blackchalk/fonts.css';
 import './style.css';
 import chalkDrawing from './instinct-chalk.png';
+import skillPacks from './skills-catalog.json';
 
-const build='04';
-const rooms=[
-  {key:'board',title:'The board',icon:'hash',note:'A room for project-wide notes. Agent exchanges have their own rooms.',messages:[]},
-  {key:'design',title:'Design notes',icon:'message-square',session:'DEMO-01',note:'An example exchange between Instinct and a design agent.',messages:[['Instinct','Keep the project list and the chat separate. On a phone, let the project list get out of the way.'],['Design agent','The phone shows the thread on its own. In landscape, the project index stays beside the chat.']]},
-  {key:'build',title:'Build notes',icon:'terminal',session:'DEMO-02',note:'An example exchange between Instinct and a build agent.',messages:[['Instinct','Check that the composer still fits when the window is short.'],['Build agent','The conversation scrolls on its own. The title and composer stay in view.']]},
-];
+const build='06';
+const rooms=[{key:'board',title:'The board',icon:'hash',messages:[]},{key:'design',title:'Design notes',icon:'message-square',messages:[]},{key:'build',title:'Build notes',icon:'terminal',messages:[]}];
+const onPrivateHost=location.pathname==='/app';
+const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
+const fileLimit=262144;
+const timeLabel=(value)=>new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit'}).format(new Date(value));
+function useInstall(){
+  const [prompt,setPrompt]=useState(null);
+  useEffect(()=>{
+    if(onPrivateHost)return;
+    const onPrompt=event=>{event.preventDefault();setPrompt(event);};
+    const onInstalled=()=>setPrompt(null);
+    window.addEventListener('beforeinstallprompt',onPrompt);window.addEventListener('appinstalled',onInstalled);
+    if('serviceWorker' in navigator&&location.protocol==='https:')void navigator.serviceWorker.register('./sw.js').catch(()=>{});
+    return ()=>{window.removeEventListener('beforeinstallprompt',onPrompt);window.removeEventListener('appinstalled',onInstalled);};
+  },[]);
+  return prompt?async()=>{setPrompt(null);try{await prompt.prompt();}catch{/* A browser offer may expire. */}}:null;
+}
 const Icon=({name,size=16})=><SketchIcon name={name} size={size}/>;
 function Label({children,className='',...props}){return <SketchText variant="caption" {...props} className={'meta '+className}>{children}</SketchText>}
 
@@ -55,27 +68,79 @@ function Character({position}){return <figure className={'character character-'+
   {position==='board'&&<figcaption><SketchDivider className="chalk-ink stage-floor" data-ink-delay="150"/><SketchText variant="note">Instinct</SketchText></figcaption>}
 </figure>}
 
-function Thread({room}){return <div className={'thread-scroll '+(room.messages.length?'has-messages':'')}>
-  {room.messages.length ? <div className="thread-log" key={room.key}>
-    <Label className="preview-section">Example exchange</Label>
-    {room.messages.map(([author,text],i)=><article key={author} className={"entry "+(i===0?'outbound':'inbound')} style={{'--entry-delay':`${i*85}ms`}}>
-      <span className="entry-tab"><Icon name={i===0?'arrow-right':'arrow-left'}/></span>
-      <div><Label>{author}</Label><SketchOutline className="entry-text chalk-ink" data-ink-delay={i*100+50} shape="rounded" tone="muted"><SketchText variant="body" as="p">{text}</SketchText></SketchOutline></div>
+function Thread({messages,room,onOlder,hasOlder}){return <div className={'thread-scroll '+(messages.length?'has-messages':'')}>
+  {messages.length ? <div className="thread-log" key={room.key}>
+    {hasOlder&&<SketchButton variant="tertiary" size="sm" onClick={onOlder}>Older</SketchButton>}
+    {messages.map((message,i)=><article key={message.id} className={'entry '+(message.role==='owner'?'outbound':'inbound')} style={{'--entry-delay':`${Math.min(i,3)*70}ms`}}>
+      <span className="entry-tab"><Icon name={message.role==='owner'?'arrow-right':'arrow-left'}/></span>
+      <div><div className="entry-byline"><Label>{message.role==='owner'?'You':'Instinct'}</Label><time dateTime={message.createdAt}>{timeLabel(message.createdAt)}</time></div><SketchOutline className="entry-text chalk-ink" data-ink-delay={Math.min(i,3)*70} shape="rounded" tone="muted">
+        {message.text&&<SketchText variant="body" as="p">{message.text}</SketchText>}
+        {message.file&&<a className="message-file" href={message.file.url} download><Icon name="paperclip"/>{message.file.name}<span>{Math.ceil(message.file.size/1024)} KiB</span></a>}
+      </SketchOutline></div>
     </article>)}
-  </div> : <div className="blank" key={room.key}><Label>Fig. 01 <span aria-hidden="true">/</span> Blank slate</Label><SketchText as="h2" variant="display">The board is clear.</SketchText><SketchText variant="body" as="p">Select a room to see how agent exchanges are laid out.</SketchText><div className="understroke"><SketchDivider className="chalk-ink"/></div><Character position="board"/></div>}
+  </div> : <div className="blank" key={room.key}><SketchText as="h2" variant="display">No messages.</SketchText><div className="understroke"><SketchDivider className="chalk-ink"/></div><Character position="board"/></div>}
 </div>}
-
-function Composer({room,draft,onDraft}){const [status,setStatus]=useState('');const copyTimer=useRef(0);
-  useEffect(()=>()=>clearTimeout(copyTimer.current),[]);
-  async function copy(event){event.preventDefault();if(!draft.trim())return;
-    try{await navigator.clipboard.writeText(`${room.session ? `Session: ${room.session}\n` : ''}${draft.trim()}`);setStatus('Copied for preview. Nothing sent.');}
-    catch{setStatus('Could not copy. Select the text and copy it manually.');}
-    clearTimeout(copyTimer.current);copyTimer.current=setTimeout(()=>setStatus(''),4500);
+async function getJSON(endpoint,options={}){
+  const response=await fetch(endpoint,{cache:'no-store',...options});
+  if(response.status===401){location.assign('/login');throw new Error('Sign in');}
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Request failed');
+  return data;
+}
+function useThread(key){
+  const [view,setView]=useState({key,messages:[],checked:null,error:false,older:false});
+  const [emulator,setEmulator]=useState(null);
+  const current=useRef(null);
+  const q=`/api/rooms/${key}`;
+  const apply=(data,replace=false,prepend=false)=>setView(old=>{
+    const baseline=replace||old.key!==key?[]:old.messages;const mapped=new Map([...baseline,...data.messages].map(m=>[m.id,m]));
+    return {key,messages:[...mapped.values()].sort((a,b)=>a.id-b.id),checked:data.checkedAt,error:false,older:replace||prepend?data.more:old.older};
+  });
+  const [generation,setGeneration]=useState(0);
+  useEffect(()=>{
+    if(!onPrivateHost)return;
+    const controller=new AbortController();current.current=controller;
+    let ready=false,cursor=0,busy=false;
+    const options={signal:controller.signal};
+    const read=async()=>{
+      if(busy||controller.signal.aborted)return;
+      busy=true;
+      try{
+        let data=await getJSON(`${q}/messages${ready?`?after=${cursor}`:''}`,options);
+        if(controller.signal.aborted)return;
+        apply(data,!ready);ready=true;
+        while(data.messages.length){cursor=Math.max(cursor,data.messages.at(-1).id);if(!data.more||!data.messages.some(m=>m.id===cursor)||data.messages.length<80)break;
+          data=await getJSON(`${q}/messages?after=${cursor}`,options);if(controller.signal.aborted)return;apply(data);}
+      }catch{if(!controller.signal.aborted)setView(old=>({...old,error:true}));}
+      finally{busy=false;}
+    };
+    const checkEmulator=async()=>{try{const data=await getJSON(`${q}/emulator`,options);if(!controller.signal.aborted)setEmulator(data.emulator?{...data.emulator,key}:null);}catch{if(!controller.signal.aborted)setEmulator(null);}};
+    const refresh=()=>{if(document.visibilityState==='visible'){void read();void checkEmulator();}};
+    void read();void checkEmulator();const timer=setInterval(refresh,60000);const expiryTimer=setInterval(()=>setEmulator(old=>old&&Date.parse(old.expiresAt)<=Date.now()?null:old),1000);
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{controller.abort();clearInterval(timer);clearInterval(expiryTimer);document.removeEventListener('visibilitychange',refresh);};
+  },[key,generation]);
+  const older=()=>{if(view.key!==key||!view.messages.length)return;const controller=current.current;getJSON(`${q}/messages?before=${view.messages[0].id}`,{signal:controller?.signal}).then(data=>{if(!controller?.signal.aborted)apply(data,false,true);}).catch(()=>{});};
+  const sent=(message)=>{apply({messages:[message],checkedAt:new Date().toISOString()});};
+  return {messages:view.key===key?view.messages:[],checked:view.key===key?view.checked:null,error:view.key===key&&view.error,older:view.key===key&&view.older,onOlder:older,sent,emulator:emulator?.key===key&&Date.parse(emulator.expiresAt)>Date.now()?emulator:null,refresh:()=>setGeneration(n=>n+1)};
+}
+function Composer({room,draft,onDraft,onSent}){
+  const [status,setStatus]=useState('');const [file,setFile]=useState(null);const [busy,setBusy]=useState(false);const filePicker=useRef(null);const operation=useRef(null);
+  const pick=event=>{const selected=event.target.files[0];event.target.value='';if(!selected)return;if(!selected.size||selected.size>fileLimit){setStatus('256 KiB max');return;}setFile(selected);setStatus('');operation.current=null;};
+  async function send(event){event.preventDefault();if(busy||(!draft.trim()&&!file))return;setBusy(true);setStatus('Sending');
+    try{
+      if(!operation.current){const payload={clientId:crypto.randomUUID(),text:draft};if(file){const bin=new Uint8Array(await file.arrayBuffer());let bytes='';for(const byte of bin)bytes+=String.fromCharCode(byte);payload.attachment={name:file.name,base64:btoa(bytes)};}operation.current=payload;}
+      const data=await getJSON(`/api/rooms/${room.key}/messages`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(operation.current)});
+      onSent(data.message);onDraft('');setFile(null);operation.current=null;setStatus('Sent');
+    }catch(error){setStatus(error.message==='256 KiB max'?'256 KiB max':'Not sent');}
+    finally{setBusy(false);}
   }
-  return <form className="composer" onSubmit={copy}>
-    <SketchTextarea className="chalk-ink" data-ink-delay="90" onFocus={event=>drawInk(event.currentTarget.parentElement)} rows={2} maxLength={4000} value={draft} onValueChange={onDraft} placeholder="Write a preview draft…" aria-label="Preview message" spellCheck="true"/>
-    <SketchButton size="sm" type="submit" disabled={!draft.trim()} aria-label="Copy draft"><Icon name="copy"/></SketchButton>
-    <Label role="status" className="composer-status">{status || 'Preview only / no delivery'}</Label>
+  if(!onPrivateHost)return <footer className="composer composer-public"><a href={privateWorkspace}>Open workspace <Icon name="arrow-right"/></a></footer>;
+  return <form className="composer real-composer" onSubmit={send}>
+    {file&&<div className="attachment-draft"><Label>{file.name} / {Math.ceil(file.size/1024)} KiB</Label><SketchButton size="sm" variant="tertiary" aria-label="Remove file" disabled={busy} onClick={()=>{setFile(null);operation.current=null;}}><Icon name="close"/></SketchButton></div>}
+    <SketchTextarea className="chalk-ink" data-ink-delay="90" onFocus={event=>drawInk(event.currentTarget.parentElement)} rows={2} maxLength={4000} value={draft} onValueChange={value=>{onDraft(value);operation.current=null;setStatus('');}} placeholder="Message…" aria-label="Message" disabled={busy}/>
+    <div className="send-actions"><input type="file" ref={filePicker} onChange={pick} hidden/><SketchButton size="sm" variant="secondary" disabled={busy} aria-label="Attach file (256 KiB max)" onClick={()=>filePicker.current?.click()}><Icon name="paperclip"/></SketchButton><SketchButton size="sm" type="submit" disabled={busy||(!draft.trim()&&!file)} aria-label="Send message"><Icon name="send"/></SketchButton></div>
+    <Label role="status" className="composer-status">{status || '256 KiB max'}</Label>
   </form>
 }
 
@@ -87,10 +152,26 @@ function useMotionChoice(){
   },[reduced]);
   return [reduced,setReduced];
 }
-function Settings({reduced,onChange,scale,onScale}){return <SketchDrawer title="Settings" side="right" size={320} className="chalk-settings" trigger={<SketchButton variant="secondary" size="sm" aria-label="Settings"><Icon name="settings"/></SketchButton>}>
-  <SketchDrawerDescription><SketchText variant="body" as="span" className="drawer-description">Preferences apply on this device.</SketchText></SketchDrawerDescription>
-  <div className="settings-item"><SketchDivider className="chalk-ink"/><div className="scale-row"><span id="scale-label">Workspace size</span><output aria-live="polite">{scale}%</output></div><SketchSlider aria-labelledby="scale-label" aria-valuetext={`${scale}%`} min={85} max={125} step={5} value={scale} onValueChange={onScale}/><SketchButton variant="tertiary" size="sm" disabled={scale===100} onClick={()=>onScale(100)}>Reset to 100%</SketchButton></div>
-  <div className="settings-item"><SketchDivider className="chalk-ink"/><SketchToggle checked={reduced} onCheckedChange={onChange} label="Reduce motion" aria-describedby="motion-hint"/><SketchText id="motion-hint" variant="body" as="p">Chalk always respects your system’s reduced-motion setting.</SketchText></div>
+function Skills(){
+  const [query,setQuery]=useState('');const q=query.trim().toLowerCase();
+  const count=skillPacks.reduce((n,p)=>n+p.skills.length,0);
+  const visible=skillPacks.map(p=>({...p,filtered:!q||p.name.toLowerCase().includes(q)?p.skills:p.skills.filter(skill=>skill.toLowerCase().includes(q))})).filter(p=>!q||p.name.toLowerCase().includes(q)||p.filtered.length);
+  return <section className="skills-panel" aria-labelledby="skills-title">
+    <div className="skills-header"><SketchText id="skills-title" as="h2" variant="heading">Skills</SketchText><Label>{skillPacks.length} packs / {count} skills</Label></div>
+    <SketchSearchInput size="sm" aria-label="Search skills" placeholder="Search skills" value={query} onValueChange={setQuery}/>
+    {visible.length?<SketchAccordion className="skills-list" size="sm" items={visible.map(p=>({value:p.name,title:<span className="pack-title"><span>{p.name}</span><b>{p.filtered.length}</b></span>,content:p.filtered.length?<ul className="skills-items">{p.filtered.map((skill,i)=><li key={`${skill}-${i}`}>{skill}</li>)}</ul>:<span className="skills-items">0 skills</span>}))}/>:<Label>No matches</Label>}
+  </section>
+}
+function usePolarity(){
+  const [light,setLight]=useState(()=>{try{return localStorage.getItem('chalk.polarity')==='light'}catch{return false}});
+  useEffect(()=>{document.documentElement.dataset.theme=light?'light':'dark';try{localStorage.setItem('chalk.polarity',light?'light':'dark')}catch{/* Theme works without storage. */}},[light]);
+  return [light,setLight];
+}
+function Settings({reduced,onChange,scale,onScale,light,onPolarity}){return <SketchDrawer title="Settings" side="right" size={430} className="chalk-settings" trigger={<SketchButton variant="secondary" size="sm" aria-label="Settings"><Icon name="settings"/></SketchButton>}>
+  <SketchDrawerDescription className="visually-hidden">Workspace settings and installed skills</SketchDrawerDescription>
+  <div className="settings-item"><SketchDivider className="chalk-ink"/><div className="scale-row"><span id="scale-label">Workspace size</span><output aria-live="polite">{scale}%</output></div><SketchSlider aria-labelledby="scale-label" aria-valuetext={`${scale}%`} min={85} max={125} step={5} value={scale} onValueChange={onScale}/><SketchButton variant="tertiary" size="sm" disabled={scale===100} onClick={()=>onScale(100)}>Reset</SketchButton></div>
+  <div className="settings-item compact-settings"><SketchDivider className="chalk-ink"/><SketchToggle checked={light} onCheckedChange={onPolarity} label="Light paper"/><SketchToggle checked={reduced} onCheckedChange={onChange} label="Reduce motion"/></div>
+  <SketchDivider className="chalk-ink"/><Skills/>
 </SketchDrawer>}
 function useWorkspaceSize(){
   const [scale,setScale]=useState(()=>{try{const value=Number(window.localStorage.getItem('chalk.workspace-size'));return value>=85&&value<=125&&value%5===0?value:100}catch{return 100}});
@@ -102,29 +183,30 @@ function useWorkspaceSize(){
   },[scale]);
   return [scale,setScale];
 }
-function App(){const [active,setActive]=useState(rooms[0].key);const [mobile,setMobile]=useState(false);const [drafts,setDrafts]=useState({});const [reduced,setReduced]=useMotionChoice();const [scale,setScale]=useWorkspaceSize();
+function App(){const [active,setActive]=useState(rooms[0].key);const [mobile,setMobile]=useState(false);const [drafts,setDrafts]=useState({});const [reduced,setReduced]=useMotionChoice();const [scale,setScale]=useWorkspaceSize();const [light,setLight]=usePolarity();
+  const thread=useThread(active);
   useChalkDraw(active,reduced);
-  const room=rooms.find(r=>r.key===active); const selectRoom=key=>{setActive(key);setMobile(false)};
+  const room=rooms.find(r=>r.key===active); const selectRoom=key=>{setActive(key);setMobile(false)};const install=useInstall();
   return <MotionConfig reducedMotion={reduced?'always':'user'}><SketchPaper className="chalk" data-build={build}>
   <SketchAppShell className="workspace" sidebarWidth={248} header={<header className="masthead">
     <div className="wordmark"><SketchText variant="title" as="span">Chalk</SketchText><span className="mast-slash">/</span><Label className="brand-descriptor">Workspace</Label></div>
-    <div className="mast-actions"><Label>Build <span aria-hidden="true">/</span> {build}</Label><Settings reduced={reduced} onChange={setReduced} scale={scale} onScale={setScale}/></div>
+    <div className="mast-actions">{install&&<SketchButton size="sm" variant="secondary" onClick={install} aria-label="Install Chalk">Install</SketchButton>}<Label>Build <span aria-hidden="true">/</span> {build}</Label><Settings reduced={reduced} onChange={setReduced} scale={scale} onScale={setScale} light={light} onPolarity={setLight}/></div>
   </header>} sidebar={<ProjectIndex active={active} onSelect={selectRoom}/>}>
     <SketchSplitLayout className="desk" ratio={[4,1.35]} gap={0} left={<section className="conversation" aria-labelledby="thread-title">
       <header className="thread-top">
-        <SketchDrawer title="Projects" side="left" size={288} open={mobile} onOpenChange={setMobile} className="chalk-project-drawer" trigger={<SketchButton className="project-toggle" variant="secondary" size="sm" aria-label="Show projects"><Icon name="menu"/></SketchButton>}><SketchDrawerDescription><SketchText variant="body" as="span" className="drawer-description">Choose a conversation.</SketchText></SketchDrawerDescription><ProjectIndex active={active} onSelect={selectRoom}/></SketchDrawer>
+        <SketchDrawer title="Projects" side="left" size={288} open={mobile} onOpenChange={setMobile} className="chalk-project-drawer" trigger={<SketchButton className="project-toggle" variant="secondary" size="sm" aria-label="Show projects"><Icon name="menu"/></SketchButton>}><SketchDrawerDescription className="visually-hidden">Project chats</SketchDrawerDescription><ProjectIndex active={active} onSelect={selectRoom}/></SketchDrawer>
         <div className="thread-name"><Label>Chalk / Conversation</Label><SketchText id="thread-title" as="h1" variant="heading">{room.title}</SketchText></div>
-        <SketchBadge size="sm">{room.session || 'Preview'}</SketchBadge>
+        <div className="thread-controls">{thread.emulator&&<a className="emulator-link" href={thread.emulator.url} target="_blank" rel="noopener noreferrer"><Icon name="phone"/>Emulator</a>}{onPrivateHost&&<Label>{thread.error?'Offline':thread.checked?`Checked ${timeLabel(thread.checked)}`:'Checking'}</Label>}</div>
       </header>
       <SketchDivider className="chalk-ink"/>
-      <Thread room={room}/>
-      <Composer key={room.key} room={room} draft={drafts[active] || ''} onDraft={(value)=>setDrafts(prev=>({...prev,[active]:value}))}/>
+      <Thread room={room} messages={thread.messages} onOlder={thread.onOlder} hasOlder={thread.older}/>
+      <Composer key={room.key} room={room} draft={drafts[active] || ''} onDraft={(value)=>setDrafts(prev=>({...prev,[active]:value}))} onSent={thread.sent}/>
     </section>} right={<aside className="margin-note" aria-label="Thread details">
-      <Label>In the margin</Label><SketchDivider className="chalk-ink"/>
-      {room.messages.length>0&&<Character position="margin" key={room.key}/>}
+      <Label>Status</Label><SketchDivider className="chalk-ink"/>
+      {thread.messages.length>0&&<Character position="margin" key={room.key}/>}
       <SketchText variant="heading" as="h2">Instinct</SketchText>
-      <SketchText variant="body" as="p">{room.note}</SketchText>
-      <SketchOutline className="margin-note-status" shape="rounded" tone="muted"><Label>Not connected</Label></SketchOutline>
+      
+      <SketchOutline className="margin-note-status" shape="rounded" tone="muted"><Label>{onPrivateHost?(thread.error?'Offline':'Private'):'Sign in'}</Label></SketchOutline>
     </aside>}/>
   </SketchAppShell>
   </SketchPaper></MotionConfig>}

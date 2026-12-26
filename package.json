@@ -4,7 +4,7 @@
   "description": "",
   "scripts": {
     "dev": "vite --open /start.html",
-    "build": "vite build && node -e \"require('node:fs').renameSync('dist/start.html','dist/index.html')\""
+    "build": "vite build && node build-assets.mjs"
   },
   "keywords": [],
   "author": "",
