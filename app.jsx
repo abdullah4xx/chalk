@@ -7,8 +7,8 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='21';
-const rooms=[{key:'board',title:'The board',icon:'hash',messages:[]},{key:'design',title:'Design notes',icon:'message-square',messages:[]},{key:'build',title:'Build notes',icon:'terminal',messages:[]}];
+const build='22';
+const rooms=[{key:'board',title:'The board',purpose:'What you hand off.',icon:'hash',messages:[]},{key:'design',title:'Design notes',purpose:'How it should look.',icon:'message-square',messages:[]},{key:'build',title:'Build notes',purpose:'What got shipped.',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
 const fileLimit=262144;
@@ -96,7 +96,7 @@ function Thread({messages,room,onOlder,hasOlder}){return <div className={'thread
         {message.file&&<a className="message-file" href={message.file.url} download><Icon name="paperclip"/>{message.file.name}<span>{Math.ceil(message.file.size/1024)} KiB</span></a>}
       </SketchOutline></div>
     </article>)}
-  </div> : <div className="blank" key={room.key}><SketchText as="h2" variant="display">No messages.</SketchText><div className="understroke"><SketchDivider className="chalk-ink"/></div><Character position="board"/></div>}
+  </div> : <div className="blank" key={room.key}><SketchText as="h2" variant="display">No messages.</SketchText>{room.purpose&&<SketchText variant="body" as="p">{room.purpose}</SketchText>}<div className="understroke"><SketchDivider className="chalk-ink"/></div><Character position="board"/></div>}
 </div>}
 async function getJSON(endpoint,options={}){
   const response=await fetch(endpoint,{cache:'no-store',...options});
@@ -134,7 +134,7 @@ function useThread(key){
     };
     const checkEmulator=async()=>{try{const data=await getJSON(`${q}/emulator`,options);if(!controller.signal.aborted)setEmulator(data.emulator?{...data.emulator,key}:null);}catch{if(!controller.signal.aborted)setEmulator(null);}};
     const refresh=()=>{if(document.visibilityState==='visible'){void read();void checkEmulator();}};
-    void read();void checkEmulator();const timer=setInterval(refresh,60000);const expiryTimer=setInterval(()=>setEmulator(old=>old&&Date.parse(old.expiresAt)<=Date.now()?null:old),1000);
+    void read();void checkEmulator();const timer=setInterval(refresh,15000);const expiryTimer=setInterval(()=>setEmulator(old=>old&&Date.parse(old.expiresAt)<=Date.now()?null:old),1000);
     document.addEventListener('visibilitychange',refresh);
     return ()=>{controller.abort();clearInterval(timer);clearInterval(expiryTimer);document.removeEventListener('visibilitychange',refresh);};
   },[key,generation]);
