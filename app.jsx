@@ -8,7 +8,7 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='06';
+const build='09';
 const rooms=[{key:'board',title:'The board',icon:'hash',messages:[]},{key:'design',title:'Design notes',icon:'message-square',messages:[]},{key:'build',title:'Build notes',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
@@ -152,12 +152,12 @@ function useMotionChoice(){
   },[reduced]);
   return [reduced,setReduced];
 }
-function Skills(){
+function Skills({headingId='skills-title'}){
   const [query,setQuery]=useState('');const q=query.trim().toLowerCase();
   const count=skillPacks.reduce((n,p)=>n+p.skills.length,0);
   const visible=skillPacks.map(p=>({...p,filtered:!q||p.name.toLowerCase().includes(q)?p.skills:p.skills.filter(skill=>skill.toLowerCase().includes(q))})).filter(p=>!q||p.name.toLowerCase().includes(q)||p.filtered.length);
   return <section className="skills-panel" aria-labelledby="skills-title">
-    <div className="skills-header"><SketchText id="skills-title" as="h2" variant="heading">Skills</SketchText><Label>{skillPacks.length} packs / {count} skills</Label></div>
+    <div className="skills-header"><SketchText id={headingId} as="h2" variant="heading">Skills</SketchText><Label>{skillPacks.length} packs / {count} skills</Label></div>
     <SketchSearchInput size="sm" aria-label="Search skills" placeholder="Search skills" value={query} onValueChange={setQuery}/>
     {visible.length?<SketchAccordion className="skills-list" size="sm" items={visible.map(p=>({value:p.name,title:<span className="pack-title"><span>{p.name}</span><b>{p.filtered.length}</b></span>,content:p.filtered.length?<ul className="skills-items">{p.filtered.map((skill,i)=><li key={`${skill}-${i}`}>{skill}</li>)}</ul>:<span className="skills-items">0 skills</span>}))}/>:<Label>No matches</Label>}
   </section>
@@ -167,12 +167,58 @@ function usePolarity(){
   useEffect(()=>{document.documentElement.dataset.theme=light?'light':'dark';try{localStorage.setItem('chalk.polarity',light?'light':'dark')}catch{/* Theme works without storage. */}},[light]);
   return [light,setLight];
 }
-function Settings({reduced,onChange,scale,onScale,light,onPolarity}){return <SketchDrawer title="Settings" side="right" size={430} className="chalk-settings" trigger={<SketchButton variant="secondary" size="sm" aria-label="Settings"><Icon name="settings"/></SketchButton>}>
-  <SketchDrawerDescription className="visually-hidden">Workspace settings and installed skills</SketchDrawerDescription>
-  <div className="settings-item"><SketchDivider className="chalk-ink"/><div className="scale-row"><span id="scale-label">Workspace size</span><output aria-live="polite">{scale}%</output></div><SketchSlider aria-labelledby="scale-label" aria-valuetext={`${scale}%`} min={85} max={125} step={5} value={scale} onValueChange={onScale}/><SketchButton variant="tertiary" size="sm" disabled={scale===100} onClick={()=>onScale(100)}>Reset</SketchButton></div>
-  <div className="settings-item compact-settings"><SketchDivider className="chalk-ink"/><SketchToggle checked={light} onCheckedChange={onPolarity} label="Light paper"/><SketchToggle checked={reduced} onCheckedChange={onChange} label="Reduce motion"/></div>
-  <SketchDivider className="chalk-ink"/><Skills/>
-</SketchDrawer>}
+function useRoute(){
+  const parse=()=>{const m=location.hash.match(/^#\/(settings|room)(?:\/(board|design|build))?$/);return m?{view:m[1],room:m[2]||'board'}:{view:'room',room:'board'};};
+  const [route,setRoute]=useState(parse);
+  useEffect(()=>{const onHash=()=>setRoute(parse());window.addEventListener('hashchange',onHash);return()=>window.removeEventListener('hashchange',onHash);},[]);
+  return route;
+}
+function SettingsPage({onBack,reduced,onChange,scale,onScale,light,onPolarity}){
+  return <div className="settings-page">
+    <header className="settings-head">
+      <SketchButton variant="tertiary" size="sm" className="back-control" onClick={onBack} aria-label="Back to the conversation"><Icon name="arrow-left"/><span>Back</span></SketchButton>
+      <SketchText as="h1" variant="display">Settings</SketchText>
+    </header>
+    <SketchDivider className="chalk-ink"/>
+    <div className="settings-grid">
+      <section className="settings-section" aria-labelledby="preferences-title">
+        <SketchText id="preferences-title" as="h2" variant="heading">Preferences</SketchText>
+        <div className="preference-row"><div className="scale-row"><span id="scale-label">Workspace size</span><output aria-live="polite">{scale}%</output></div><SketchSlider aria-labelledby="scale-label" aria-valuetext={`${scale}%`} min={85} max={125} step={5} value={scale} onValueChange={onScale}/><SketchButton variant="tertiary" size="sm" disabled={scale===100} onClick={()=>onScale(100)}>Reset</SketchButton></div>
+        <SketchDivider className="chalk-ink"/>
+        <div className="preference-row"><SketchToggle checked={light} onCheckedChange={onPolarity} label="Light paper"/></div>
+        <SketchDivider className="chalk-ink"/>
+        <div className="preference-row"><SketchToggle checked={reduced} onCheckedChange={onChange} label="Reduce motion"/></div>
+        {onPrivateHost&&<><SketchDivider className="chalk-ink"/><form className="preference-row sign-out" method="post" action="/logout"><SketchButton type="submit" variant="secondary" size="sm">Sign out</SketchButton></form></>}
+      </section>
+      <section className="settings-section skills-section" aria-labelledby="skills-title">
+        <Skills headingId="skills-title"/>
+      </section>
+    </div>
+  </div>
+}
+function usePanelWidth(storageKey,initial,min,max){
+  const [width,setWidth]=useState(()=>{try{const value=Number(localStorage.getItem(storageKey));return Number.isFinite(value)&&value>=min&&value<=max?value:initial}catch{return initial}});
+  useEffect(()=>{document.documentElement.style.setProperty(storageKey==='chalk.rail-width'?'--rail-width':storageKey==='chalk.margin-width'?'--margin-width':'--panel-width',`${width}px`);try{localStorage.setItem(storageKey,String(width))}catch{/* Width still applies for this visit. */}},[width,storageKey]);
+  return [width,value=>setWidth(Math.min(max,Math.max(min,Math.round(value))))];
+}
+function PanelHandle({width,setWidth,min,max,invert=false,label,edge='right'}){
+  const start=useRef(null);
+  useEffect(()=>{
+    const move=event=>{
+      if(!start.current)return;
+      const delta=invert?start.current.x-event.clientX:event.clientX-start.current.x;
+      setWidth(start.current.width+delta);
+    };
+    const end=()=>{if(!start.current)return;start.current=null;document.body.classList.remove('resizing');};
+    window.addEventListener('pointermove',move);
+    window.addEventListener('pointerup',end);
+    window.addEventListener('pointercancel',end);
+    return ()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',end);window.removeEventListener('pointercancel',end);};
+  },[invert,setWidth]);
+  return <div className={"panel-handle panel-handle-"+edge} role="separator" aria-orientation="vertical" aria-label={label} aria-valuenow={width} aria-valuemin={min} aria-valuemax={max} tabIndex={0}
+    onPointerDown={event=>{event.preventDefault();start.current={x:event.clientX,width};document.body.classList.add('resizing')}}
+    onKeyDown={event=>{if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();const step=event.shiftKey?48:16;const sign=event.key==='ArrowRight'?1:-1;setWidth(width+(invert?-sign:sign)*step)}}}/>
+}
 function useWorkspaceSize(){
   const [scale,setScale]=useState(()=>{try{const value=Number(window.localStorage.getItem('chalk.workspace-size'));return value>=85&&value<=125&&value%5===0?value:100}catch{return 100}});
   useEffect(()=>{
@@ -183,16 +229,19 @@ function useWorkspaceSize(){
   },[scale]);
   return [scale,setScale];
 }
-function App(){const [active,setActive]=useState(rooms[0].key);const [mobile,setMobile]=useState(false);const [drafts,setDrafts]=useState({});const [reduced,setReduced]=useMotionChoice();const [scale,setScale]=useWorkspaceSize();const [light,setLight]=usePolarity();
+function App(){const route=useRoute();const [lastRoom,setLastRoom]=useState(route.view==='room'?route.room:'board');const active=route.view==='settings'?lastRoom:route.room;const [mobile,setMobile]=useState(false);const [drafts,setDrafts]=useState({});const [reduced,setReduced]=useMotionChoice();const [scale,setScale]=useWorkspaceSize();const [light,setLight]=usePolarity();const [railWidth,setRailWidth]=usePanelWidth('chalk.rail-width',248,200,420);const [marginWidth,setMarginWidth]=usePanelWidth('chalk.margin-width',330,220,520);
   const thread=useThread(active);
   useChalkDraw(active,reduced);
-  const room=rooms.find(r=>r.key===active); const selectRoom=key=>{setActive(key);setMobile(false)};const install=useInstall();
+  const room=rooms.find(r=>r.key===active); const selectRoom=key=>{setLastRoom(key);setMobile(false);location.hash=`#/room/${key}`};const install=useInstall();
+  useEffect(()=>{if(route.view==='room')setLastRoom(route.room);},[route]);
+  const openSettings=()=>{location.hash='#/settings'};
+  const leaveSettings=()=>{if(history.length>1&&document.referrer!=='')history.back();else location.hash=`#/room/${lastRoom}`};
   return <MotionConfig reducedMotion={reduced?'always':'user'}><SketchPaper className="chalk" data-build={build}>
-  <SketchAppShell className="workspace" sidebarWidth={248} header={<header className="masthead">
+  <SketchAppShell className={"workspace"+(route.view==='settings'?' no-rail':'')} sidebarWidth={248} header={<header className="masthead">
     <div className="wordmark"><SketchText variant="title" as="span">Chalk</SketchText><span className="mast-slash">/</span><Label className="brand-descriptor">Workspace</Label></div>
-    <div className="mast-actions">{install&&<SketchButton size="sm" variant="secondary" onClick={install} aria-label="Install Chalk">Install</SketchButton>}<Label>Build <span aria-hidden="true">/</span> {build}</Label><Settings reduced={reduced} onChange={setReduced} scale={scale} onScale={setScale} light={light} onPolarity={setLight}/></div>
-  </header>} sidebar={<ProjectIndex active={active} onSelect={selectRoom}/>}>
-    <SketchSplitLayout className="desk" ratio={[4,1.35]} gap={0} left={<section className="conversation" aria-labelledby="thread-title">
+    <div className="mast-actions">{install&&<SketchButton size="sm" variant="secondary" onClick={install} aria-label="Install Chalk">Install</SketchButton>}<Label>Build <span aria-hidden="true">/</span> {build}</Label><SketchButton variant="secondary" size="sm" aria-label="Settings" aria-current={route.view==='settings'?'page':undefined} onClick={openSettings}><Icon name="settings"/></SketchButton></div>
+  </header>} sidebar={route.view==='settings'?undefined:<><ProjectIndex active={active} onSelect={selectRoom}/><PanelHandle width={railWidth} setWidth={setRailWidth} min={200} max={420} label="Project index width" edge="right"/></>}>
+    {route.view==='settings'?<SettingsPage onBack={leaveSettings} reduced={reduced} onChange={setReduced} scale={scale} onScale={setScale} light={light} onPolarity={setLight}/>:<SketchSplitLayout className="desk" ratio={[4,1.35]} gap={0} left={<section className="conversation" aria-labelledby="thread-title">
       <header className="thread-top">
         <SketchDrawer title="Projects" side="left" size={288} open={mobile} onOpenChange={setMobile} className="chalk-project-drawer" trigger={<SketchButton className="project-toggle" variant="secondary" size="sm" aria-label="Show projects"><Icon name="menu"/></SketchButton>}><SketchDrawerDescription className="visually-hidden">Project chats</SketchDrawerDescription><ProjectIndex active={active} onSelect={selectRoom}/></SketchDrawer>
         <div className="thread-name"><Label>Chalk / Conversation</Label><SketchText id="thread-title" as="h1" variant="heading">{room.title}</SketchText></div>
@@ -201,13 +250,13 @@ function App(){const [active,setActive]=useState(rooms[0].key);const [mobile,set
       <SketchDivider className="chalk-ink"/>
       <Thread room={room} messages={thread.messages} onOlder={thread.onOlder} hasOlder={thread.older}/>
       <Composer key={room.key} room={room} draft={drafts[active] || ''} onDraft={(value)=>setDrafts(prev=>({...prev,[active]:value}))} onSent={thread.sent}/>
-    </section>} right={<aside className="margin-note" aria-label="Thread details">
+    </section>} right={<><PanelHandle width={marginWidth} setWidth={setMarginWidth} min={220} max={520} invert label="Instinct margin width" edge="left"/><aside className="margin-note" aria-label="Thread details">
       <Label>Status</Label><SketchDivider className="chalk-ink"/>
       {thread.messages.length>0&&<Character position="margin" key={room.key}/>}
       <SketchText variant="heading" as="h2">Instinct</SketchText>
       
       <SketchOutline className="margin-note-status" shape="rounded" tone="muted"><Label>{onPrivateHost?(thread.error?'Offline':'Private'):'Sign in'}</Label></SketchOutline>
-    </aside>}/>
+    </aside></>}/>}
   </SketchAppShell>
   </SketchPaper></MotionConfig>}
 createRoot(document.getElementById('root')).render(<App/>);

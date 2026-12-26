@@ -6,7 +6,8 @@ const attachmentLimit = 262144;
 const emptyAttachmentText = '\u2063';
 const messageColumns = 'id,room,role,client_id,text,created_at,file_name,file_size,file_digest';
 const emulatorHome = 'https://live-app.abdullah684u.workers.dev/';
-const lifetime = 60 * 60 * 8;
+const sessionMs = 30 * 24 * 60 * 60 * 1000;
+const lifetime = sessionMs / 1000;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const validSecret = (value) => typeof value === 'string' && value.length >= 32 && value.length <= 128;
 class HttpError extends Error { constructor(status,message){super(message);this.status=status;} }
@@ -19,16 +20,43 @@ const bytes = (value) => Uint8Array.from(value.match(/.{2}/g)||[],s=>parseInt(s,
 async function key(secret,usage){return crypto.subtle.importKey('raw',encode.encode(`chalk/v1/${secret}`),{name:'HMAC',hash:'SHA-256'},false,usage);}
 async function mac(secret,text){return hex(await crypto.subtle.sign('HMAC',await key(secret,['sign']),encode.encode(text)));}
 async function verify(secret,signature,text){return /^[a-f0-9]{64}$/.test(signature)&&crypto.subtle.verify('HMAC',await key(secret,['verify']),bytes(signature),encode.encode(text));}
+const iterations=210000;
+const b64=(buffer)=>btoa(String.fromCharCode(...new Uint8Array(buffer)));
+async function slowHash(secret,saltBytes){
+  const material=await crypto.subtle.importKey('raw',encode.encode(secret),'PBKDF2',false,['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:saltBytes,iterations},material,256));
+}
+function parseHash(value){
+  const match=/^pbkdf2\$(\d{5,7})\$([A-Za-z0-9+/=]{8,})\$([A-Za-z0-9+/=]{40,})$/.exec(value||'');
+  if(!match)return null;
+  return {iterations:Number(match[1]),salt:Uint8Array.from(atob(match[2]),c=>c.charCodeAt(0)),hash:Uint8Array.from(atob(match[3]),c=>c.charCodeAt(0))};
+}
+async function passwordMatches(env,presented){
+  if(typeof presented!=='string'||presented.length<8||presented.length>200)return false;
+  const stored=parseHash(env.OWNER_PASSWORD_HASH);
+  if(stored){
+    const derived=await slowHash(presented,stored.salt);
+    if(derived.length!==stored.hash.length)return false;
+    let diff=0;for(let i=0;i<derived.length;i++)diff|=derived[i]^stored.hash[i];
+    return diff===0;
+  }
+  return validSecret(env.OWNER_PASSWORD)&&verify(env.OWNER_PASSWORD,await mac(env.OWNER_PASSWORD,`credential/${env.OWNER_PASSWORD}`),`credential/${presented}`);
+}
 async function credentialMatches(expected,presented){return validSecret(presented)&&verify(expected,await mac(expected,`credential/${expected}`),`credential/${presented}`);}
+async function newSession(env,role){
+  const token=b64(crypto.getRandomValues(new Uint8Array(32))).replace(/[^A-Za-z0-9]/g,'');
+  const now=Date.now();
+  await env.DB.prepare('INSERT INTO sessions(id,role,created_at,expires_at,revoked) VALUES(?,?,?,?,0)').bind(await mac(env.REPLY_KEY,token),role,now,now+sessionMs).run();
+  return token;
+}
 async function actor(request,env){
   const bearer=request.headers.get('authorization');
   if(bearer)return (bearer.startsWith('Bearer ')&&await credentialMatches(env.REPLY_KEY,bearer.slice(7)))?'assistant':null;
-  const value=request.headers.get('cookie')?.split(/;\s*/).find(s=>s.startsWith(`${cookieName}=`))?.slice(cookieName.length+1);
-  const match=value?.match(/^(owner|assistant)\.(\d{10})\.([0-9a-f-]{36})\.([a-f0-9]{64})$/);
-  if(!match)return null;
-  const [,role,expires,nonce,sig]=match; const now=Math.floor(Date.now()/1000);
-  if(Number(expires)<=now||Number(expires)>now+lifetime)return null;
-  return await verify(role==='owner'?env.OWNER_PASSWORD:env.REPLY_KEY,sig,`session/${role}.${expires}.${nonce}`)?role:null;
+  const token=request.headers.get('cookie')?.split(/;\s*/).find(s=>s.startsWith(`${cookieName}=`))?.slice(cookieName.length+1);
+  if(!token||!/^[A-Za-z0-9]{40,60}$/.test(token))return null;
+  const row=await env.DB.prepare('SELECT role,expires_at,revoked FROM sessions WHERE id=?').bind(await mac(env.REPLY_KEY,token)).first();
+  if(!row||row.revoked||row.expires_at<=Date.now())return null;
+  return row.role==='owner'||row.role==='assistant'?row.role:null;
 }
 async function body(request,limit){
   const reader=request.body?.getReader();
@@ -40,46 +68,47 @@ async function body(request,limit){
 }
 function checkOrigin(request,url,allowBearer=false){const origin=request.headers.get('origin');if(origin===url.origin)return;if(!origin&&allowBearer&&request.headers.has('authorization')&&!request.headers.has('sec-fetch-site'))return;throw new HttpError(403,'Origin not allowed');}
 function loginForm(role,error=''){
-  const isOwner=role==='owner'; const route=isOwner?'/login':'/relay';
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chalk / Sign in</title><style>:root{color-scheme:dark}body{margin:0;display:grid;place-items:center;min-height:100dvh;background:#181818;color:#eee;font:1rem system-ui}main{width:min(calc(100% - 3rem),24rem)}h1{font-size:2.5rem;margin:0 0 .8rem}label,button,input{display:block;font:inherit}input{margin:.5rem 0 1rem;box-sizing:border-box;width:100%;padding:.8rem;border:1px solid #bbb;background:#212121;color:#eee}button{padding:.7rem 1rem;background:#eee;color:#202020;border:0}p{color:#e6e6e6}</style><main><h1>Chalk</h1><form action="${route}" method="post"><label for="secret">${isOwner?'Workspace password':'Reply key'}</label><input id="secret" type="password" name="secret" autofocus required autocomplete="current-password" maxlength="128">${error?`<p role="alert">${error}</p>`:''}<button type="submit">Sign in</button></form></main></html>`;
-}
-async function rateLimit(request,env){
-  const now=Date.now();const slot=Math.floor(now/600000);
-  const ip=request.headers.get('cf-connecting-ip')||'unknown';
-  const id=await mac(env.OWNER_PASSWORD,`rate/${ip}/${slot}`);
-  const existing=await env.DB.prepare('SELECT attempts FROM login_limits WHERE id=?').bind(id).first();
-  if(existing?.attempts>=8)return false;
-  await env.DB.prepare('INSERT INTO login_limits(id,attempts,expires_at) VALUES(?,1,?) ON CONFLICT(id) DO UPDATE SET attempts=attempts+1 WHERE attempts<8').bind(id,(slot+1)*600000).run();
-  if(!existing)await env.DB.prepare('DELETE FROM login_limits WHERE expires_at<?').bind(now).run();
-  return true;
+  const isOwner=role==='owner';const route=isOwner?'/login':'/relay';
+  return `<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chalk</title><style>
+  :root{color-scheme:dark;--paper:#181818;--ink:#efefef;--muted:#9a9a9a;--line:rgba(239,239,239,.35)}
+  html,body{margin:0;height:100%}
+  body{background:var(--paper);background-image:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1px);background-size:16px 16px;color:var(--ink);font-family:system-ui,sans-serif;display:grid;place-items:center;padding:24px}
+  main{width:min(100%,22rem);display:grid;gap:20px}
+  h1{margin:0;font-family:"Segoe Script","Bradley Hand",cursive;font-size:3rem;line-height:1;letter-spacing:-.02em}
+  .label{font-size:.68rem;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:650}
+  form{display:grid;gap:12px}
+  .field{position:relative;padding:2px}
+  .field svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+  input{position:relative;width:100%;box-sizing:border-box;background:transparent;border:0;outline:none;color:var(--ink);font:1rem system-ui;padding:14px 14px;caret-color:var(--ink)}
+  input:focus-visible+.focus{opacity:1}
+  button{position:relative;background:transparent;border:0;color:var(--ink);font:600 .8rem system-ui;letter-spacing:.14em;text-transform:uppercase;padding:12px 18px;cursor:pointer}
+  .box{position:relative}
+  .box svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+  .box span{position:relative;display:block;text-align:center;padding:12px 18px}
+  .error{color:#ffd7d7;font-size:.85rem;margin:0}
+  </style><main>
+  <h1>Chalk</h1>
+  <form action="${route}" method="post">
+    <span class="label" id="field-label">${isOwner?'Workspace password':'Reply key'}</span>
+    <div class="field"><svg viewBox="0 0 320 56" preserveAspectRatio="none" aria-hidden="true"><path d="M3 6 C60 2 120 9 180 5 C240 2 300 8 317 5 C319 20 316 38 318 51 C250 54 180 49 110 53 C60 55 20 50 3 52 C1 36 4 20 3 6 Z" fill="none" stroke="var(--line)" stroke-width="1.4"/></svg><input id="secret" name="secret" type="password" autofocus required autocomplete="current-password" maxlength="200" aria-labelledby="field-label"></div>
+    <div class="box"><svg viewBox="0 0 320 46" preserveAspectRatio="none" aria-hidden="true"><path d="M4 5 C90 1 210 8 316 4 C318 16 315 30 317 41 C220 45 100 40 4 43 C2 30 5 16 4 5 Z" fill="none" stroke="var(--line)" stroke-width="1.4"/></svg><button type="submit"><span>Sign in</span></button></div>
+    ${error?`<p class="error" role="alert">${error}</p>`:''}
+  </form>
+  </main></html>`;
 }
 async function login(request,url,env,role){
   if(request.method==='GET')return html(loginForm(role));
   if(request.method!=='POST')throw new HttpError(405,'Method not allowed');
   checkOrigin(request,url);
   if(!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'))throw new HttpError(415,'Unsupported format');
-  if(!await rateLimit(request,env))return html(loginForm(role,'Try again in a few minutes.'),429,{'Retry-After':'600'});
+  const ip=request.headers.get('cf-connecting-ip')||'unknown';
+  if(!await rateLimit(request,env,'ip',ip,8,600000)||!await rateLimit(request,env,'account',role,10,900000))
+    return html(loginForm(role,'Too many attempts. Try again later.'),429,{'Retry-After':'900'});
   const candidate=new URLSearchParams(await body(request,1024)).get('secret');
-  const secret=role==='owner'?env.OWNER_PASSWORD:env.REPLY_KEY;
-  if(!await credentialMatches(secret,candidate))return html(loginForm(role,'Sign-in failed.'),401);
-  const value=`${role}.${Math.floor(Date.now()/1000)+lifetime}.${crypto.randomUUID()}`;
-  return redirect('/app',{'Set-Cookie':cookie(`${value}.${await mac(secret,`session/${value}`)}`,lifetime)});
-}
-const toMessage = ({id,room,role,client_id,text,created_at,file_name,file_size})=>({id,room,role,clientId:client_id,text:text===emptyAttachmentText&&file_name?'':text,createdAt:new Date(created_at).toISOString(),file:file_name?{name:file_name,size:file_size,url:`/api/rooms/${room}/files/${id}`}:null});
-function decodeAttachment(data){
-  if(data===undefined||data===null)return null;
-  if(typeof data?.name!=='string'||data.name.length<1||data.name.length>160||/[\x00-\x1F\x7F/\\]/.test(data.name))throw new HttpError(400,'Invalid filename');
-  if(typeof data.base64!=='string'||data.base64.length>Math.ceil(attachmentLimit/3)*4||!/^[A-Za-z0-9+/]+={0,2}$/.test(data.base64)||data.base64.length%4)throw new HttpError(413,'File limit: 256 KiB');
-  let fileBytes;try{fileBytes=Uint8Array.from(atob(data.base64),c=>c.charCodeAt(0));}catch{throw new HttpError(400,'Invalid file');}
-  if(!fileBytes.byteLength||fileBytes.byteLength>attachmentLimit)throw new HttpError(413,'File limit: 256 KiB');
-  return {name:data.name,b64:data.base64,fileBytes};
-}
-async function liveEmulator(){
-  try{const response=await fetch(new URL('state',emulatorHome), {redirect:'error',cache:'no-store',signal:AbortSignal.timeout(2500)});if(!response.ok)return null;
-    const state=await response.json();const expiry=Date.parse(state.expires_at);const heartbeat=Date.parse(state.heartbeat);
-    if(state.status!=='live'||typeof state.started_at!=='string'||!state.started_at||!Number.isFinite(expiry)||expiry<=Date.now()||!Number.isFinite(heartbeat)||heartbeat<Date.now()-120000)return null;
-    return {url:emulatorHome,expiresAt:new Date(expiry).toISOString(),sessionStamp:state.started_at};
-  }catch{return null;}
+  const ok=role==='owner'?await passwordMatches(env,candidate):await credentialMatches(env.REPLY_KEY,candidate);
+  if(!ok)return html(loginForm(role,'That did not match.'),401);
+  const token=await newSession(env,role);
+  return redirect('/app',{'Set-Cookie':cookie(token,lifetime)});
 }
 async function api(request,url,env,role){
   if(url.pathname==='/api/rooms'&&request.method==='GET')return json({rooms,role,attachmentLimit});
@@ -142,11 +171,11 @@ async function app(env,origin){
 export default {async fetch(request,env){
   const url=new URL(request.url);
   try{
-    if(!validSecret(env.OWNER_PASSWORD)||!validSecret(env.REPLY_KEY)||!env.DB)return json({error:'Not configured'},503);
+    if((!parseHash(env.OWNER_PASSWORD_HASH)&&!validSecret(env.OWNER_PASSWORD))||!validSecret(env.REPLY_KEY)||!env.DB)return json({error:'Not configured'},503);
     if(url.pathname==='/')return redirect('/app');
     if(url.pathname==='/login')return await login(request,url,env,'owner');
     if(url.pathname==='/relay')return await login(request,url,env,'assistant');
-    if(url.pathname==='/logout'&&request.method==='POST'){checkOrigin(request,url);return redirect('/login',{'Set-Cookie':cookie('',0)});}
+    if(url.pathname==='/logout'&&request.method==='POST'){checkOrigin(request,url);const token=request.headers.get('cookie')?.split(/;\s*/).find(s=>s.startsWith(`${cookieName}=`))?.slice(cookieName.length+1);if(token)await env.DB.prepare('UPDATE sessions SET revoked=1 WHERE id=?').bind(await mac(env.REPLY_KEY,token)).run();return redirect('/login',{'Set-Cookie':cookie('',0)});}
     const role=await actor(request,env);
     if(url.pathname==='/app'&&request.method==='GET')return role?await app(env,url.origin):redirect('/login');
     if(url.pathname.startsWith('/api/')){if(!role)throw new HttpError(401,'Sign-in required');return await api(request,url,env,role);}
