@@ -7,10 +7,10 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='17';
+const build='18';
 const rooms=[{key:'board',title:'The board',icon:'hash',messages:[]},{key:'design',title:'Design notes',icon:'message-square',messages:[]},{key:'build',title:'Build notes',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
-const privateWorkspace='https://chalk.cc.cd/';
+const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
 const fileLimit=262144;
 const timeLabel=(value)=>new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit'}).format(new Date(value));
 const dayLabel=(value)=>{if(!value)return null;const d=new Date(value),now=new Date();const same=d.toDateString()===now.toDateString();const yesterday=new Date(now);yesterday.setDate(now.getDate()-1);if(same)return timeLabel(value);if(d.toDateString()===yesterday.toDateString())return 'Yesterday';return new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short'}).format(d)};
