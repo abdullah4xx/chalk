@@ -89,7 +89,7 @@ async function rateLimit(request,env,scope,id,limit,windowMs){
 }
 function loginForm(role,error='',nonce=''){
   const isOwner=role==='owner';const route=isOwner?'/login':'/relay';
-  return `<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chalk</title><style>
+  return `<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chalk</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><style>
     @font-face{font-family:"Chalk Drawn";font-style:normal;font-weight:400 700;font-display:swap;src:url(/fonts/caveat-latin.woff2) format("woff2")}
   @font-face{font-family:"Chalk Drawn";font-style:normal;font-weight:400 700;font-display:swap;src:url(/fonts/caveat-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
   @font-face{font-family:"Chalk Run";font-style:normal;font-weight:300 800;font-display:swap;src:url(/fonts/shantell-latin.woff2) format("woff2")}
@@ -247,7 +247,7 @@ export default {async fetch(request,env){
   try{
     if((!parseHash(env.OWNER_PASSWORD_HASH)&&!validSecret(env.OWNER_PASSWORD))||!validSecret(env.REPLY_KEY)||!env.DB)return json({error:'Not configured'},503);
     await bootstrapKeys(env);
-    const asset=/^\/(fonts\/[a-z0-9-]+\.woff2|icon-(?:192|512|maskable)\.png|manifest\.webmanifest)$/.exec(url.pathname);
+    const asset=/^\/(fonts\/[a-z0-9-]+\.woff2|favicon\.ico|favicon-(?:16|32)\.png|apple-touch-icon\.png|icon-(?:192|512|maskable)\.png|manifest\.webmanifest)$/.exec(url.pathname);
     if(asset&&request.method==='GET'&&env.ASSETS){const served=await env.ASSETS.fetch(new URL(url.pathname,url.origin));if(served.ok)return served;}
     if(url.pathname==='/')return redirect('/app');
     if(url.pathname==='/login')return await login(request,url,env,'owner');

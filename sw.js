@@ -1,6 +1,6 @@
-const CACHE = 'chalk-shell-06';
+const CACHE = 'chalk-shell-07';
 const ROOT = new URL('./',self.registration.scope).href;
-const shell = ['','manifest.webmanifest','icon-192.png','icon-512.png','icon-maskable.png','fonts/caveat-latin.woff2','fonts/shantell-latin.woff2','fonts/marhey-arabic.woff2','fonts/caveat-latin-ext.woff2','fonts/shantell-latin-ext.woff2','fonts/marhey-latin.woff2'];
+const shell = ['','manifest.webmanifest','icon-192.png','icon-512.png','icon-maskable.png','favicon.ico','favicon-32.png','apple-touch-icon.png','fonts/caveat-latin.woff2','fonts/shantell-latin.woff2','fonts/marhey-arabic.woff2','fonts/caveat-latin-ext.woff2','fonts/shantell-latin-ext.woff2','fonts/marhey-latin.woff2'];
 self.addEventListener('install', event => event.waitUntil((async()=>{
   const cache=await caches.open(CACHE);await cache.addAll(shell.map(path=>new URL(path,ROOT).href));await self.skipWaiting();
 })()));
