@@ -182,6 +182,14 @@ async function login(request,url,env,role){
   const token=await newSession(env,role);
   return redirect('/app',{'Set-Cookie':cookie(token,lifetime)});
 }
+let subagentsReady=false;
+async function ensureSubagents(env){
+  if(subagentsReady)return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS subagents(id TEXT PRIMARY KEY, name TEXT NOT NULL, project TEXT NOT NULL, task TEXT NOT NULL, state TEXT NOT NULL, updated_at INTEGER NOT NULL)').run();
+  subagentsReady=true;
+}
+const cleanText=(value,max)=>{if(typeof value!=='string')return '';return value.replace(/[\x00-\x1F\x7F]+/g,' ').trim().slice(0,max);};
+const toSubagent=({id,name,project,task,state,updated_at})=>({id,name,project,task,state,updatedAt:new Date(updated_at).toISOString()});
 const toMessage = ({id,room,role,client_id,text,created_at,file_name,file_size})=>({id,room,role,clientId:client_id,text:text===emptyAttachmentText&&file_name?'':text,createdAt:new Date(created_at).toISOString(),file:file_name?{name:file_name,size:file_size,url:`/api/rooms/${room}/files/${id}`}:null});
 function decodeAttachment(data){
   if(data===undefined||data===null)return null;
@@ -220,6 +228,33 @@ async function api(request,url,env,role){
     checkOrigin(request,url,env);
     await env.DB.prepare('UPDATE api_keys SET revoked=1 WHERE id=?').bind(keyMatch[1]).run();
     return json({revoked:true});
+  }
+  if(url.pathname==='/api/subagents'){
+    await ensureSubagents(env);
+    if(request.method==='GET'){
+      const rows=await env.DB.prepare('SELECT id,name,project,task,state,updated_at FROM subagents ORDER BY updated_at DESC LIMIT 50').all();
+      return json({subagents:rows.results.map(toSubagent),checkedAt:new Date().toISOString()});
+    }
+    if(request.method==='POST'){
+      checkOrigin(request,url,env,{allowBearer:true});
+      if(request.headers.get('content-type')?.split(';')[0]!=='application/json')throw new HttpError(415,'Unsupported format');
+      let bodyValue;try{bodyValue=JSON.parse(await body(request,2048));}catch{throw new HttpError(400,'Invalid report');}
+      const name=cleanText(bodyValue?.name,60),project=cleanText(bodyValue?.project,40),task=cleanText(bodyValue?.task,160);
+      const state=bodyValue?.state==='idle'?'idle':'working';
+      if(!name||!project)throw new HttpError(400,'Name and project required');
+      const id=(`${project}-${name}`).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,64)||crypto.randomUUID();
+      await env.DB.prepare('INSERT INTO subagents(id,name,project,task,state,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,project=excluded.project,task=excluded.task,state=excluded.state,updated_at=excluded.updated_at').bind(id,name,project,task,state,Date.now()).run();
+      const row=await env.DB.prepare('SELECT id,name,project,task,state,updated_at FROM subagents WHERE id=?').bind(id).first();
+      return json({subagent:toSubagent(row)},201);
+    }
+    throw new HttpError(405,'Method not allowed');
+  }
+  const subMatch=url.pathname.match(/^\/api\/subagents\/([a-z0-9-]{1,64})$/);
+  if(subMatch&&request.method==='DELETE'){
+    await ensureSubagents(env);
+    checkOrigin(request,url,env,{allowBearer:true});
+    await env.DB.prepare('DELETE FROM subagents WHERE id=?').bind(subMatch[1]).run();
+    return json({removed:true});
   }
   if(url.pathname==='/api/rooms'&&request.method==='GET'){
     const rows=await env.DB.prepare('SELECT room, COUNT(*) AS count, MAX(created_at) AS last FROM messages GROUP BY room').all();

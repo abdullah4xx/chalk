@@ -7,7 +7,7 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='23';
+const build='24';
 const rooms=[{key:'board',title:'The board',purpose:'What you hand off.',icon:'hash',messages:[]},{key:'design',title:'Design notes',purpose:'How it should look.',icon:'message-square',messages:[]},{key:'build',title:'Build notes',purpose:'What got shipped.',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
@@ -86,7 +86,18 @@ function Character({position}){return <figure className={'character character-'+
   {position==='board'&&<figcaption><SketchDivider className="chalk-ink stage-floor" data-ink-delay="150"/><SketchText variant="note">Instinct</SketchText></figcaption>}
 </figure>}
 
-function Thread({messages,room,onOlder,hasOlder}){return <div className={'thread-scroll '+(messages.length?'has-messages':'')}>
+function Thread({messages,room,onOlder,hasOlder}){
+  const scroller=useRef(null);const seenCount=useRef(0);const seenRoom=useRef(room.key);
+  useEffect(()=>{
+    const el=scroller.current;if(!el)return;
+    if(seenRoom.current!==room.key){seenRoom.current=room.key;seenCount.current=messages.length;el.scrollTop=el.scrollHeight;return;}
+    const grew=messages.length>seenCount.current;seenCount.current=messages.length;
+    if(!grew||!messages.length)return;
+    const last=messages[messages.length-1];
+    const near=el.scrollHeight-el.scrollTop-el.clientHeight<180;
+    if(near||last.role==='owner')el.scrollTo({top:el.scrollHeight,behavior:'smooth'});
+  },[messages,room.key]);
+  return <div ref={scroller} className={'thread-scroll '+(messages.length?'has-messages':'')}>
   {messages.length ? <div className="thread-log" key={room.key}>
     {hasOlder&&<SketchButton variant="tertiary" size="sm" onClick={onOlder}>Older</SketchButton>}
     {messages.map((message,i)=><article key={message.id} className={'entry '+(message.role==='owner'?'outbound':'inbound')} style={{'--entry-delay':`${Math.min(i,3)*70}ms`}}>
@@ -104,6 +115,34 @@ async function getJSON(endpoint,options={}){
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Request failed');
   return data;
+}
+function useSubagents(){
+  const [list,setList]=useState([]);
+  useEffect(()=>{
+    if(!onPrivateHost)return;
+    const controller=new AbortController();
+    const read=async()=>{try{const data=await getJSON('/api/subagents',{signal:controller.signal});if(!controller.signal.aborted)setList(Array.isArray(data.subagents)?data.subagents:[]);}catch{}};
+    const refresh=()=>{if(document.visibilityState==='visible')void read();};
+    void read();const timer=setInterval(refresh,15000);
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
+  },[]);
+  return list;
+}
+function Subagents({list}){
+  const now=Date.now();
+  return <section className="subagents" aria-label="Subagents">
+    <Label>Subagents</Label><SketchDivider className="chalk-ink"/>
+    {list.length?<ul className="subagent-list">{list.map(agent=>{
+      const fresh=now-Date.parse(agent.updatedAt)<10*60000;
+      const working=agent.state==='working'&&fresh;
+      return <li key={agent.id} className={'subagent '+(working?'is-working':'is-idle')}>
+        <span className="subagent-top"><span className="subagent-name">{agent.name}</span><span className="subagent-project">{agent.project}</span></span>
+        {agent.task?<span className="subagent-task">{agent.task}</span>:null}
+        <span className="subagent-state"><span className="subagent-dot" aria-hidden="true"/>{working?'Working':`Last seen ${timeLabel(agent.updatedAt)}`}</span>
+      </li>;
+    })}</ul>:<p className="subagent-empty">No subagents.</p>}
+  </section>;
 }
 function useThread(key){
   const [view,setView]=useState({key,messages:[],checked:null,error:false,older:false});
@@ -251,6 +290,7 @@ function useWorkspaceSize(){
 function App(){const route=useRoute();const [lastRoom,setLastRoom]=useState(route.view==='room'?route.room:'board');const active=route.view==='settings'?lastRoom:route.room;const [mobile,setMobile]=useState(false);const [drafts,setDrafts]=useState({});const [reduced,setReduced]=useMotionChoice();const [scale,setScale]=useWorkspaceSize();const [light,setLight]=usePolarity();const [railWidth,setRailWidth]=usePanelWidth('chalk.rail-width',248,200,420);const [marginWidth,setMarginWidth]=usePanelWidth('chalk.margin-width',330,220,520);
   const thread=useThread(active);
   const roomsMeta=useRoomsMeta(thread.checked||route.view);
+  const subagents=useSubagents();
   useChalkDraw(active,reduced);
   const room=rooms.find(r=>r.key===active); const selectRoom=key=>{setLastRoom(key);setMobile(false);try{localStorage.setItem('chalk.room',key)}catch{}location.hash=`#/room/${key}`};const {canInstall,ask:install}=useInstall();
   useEffect(()=>{if(route.view==='room')setLastRoom(route.room);},[route]);
@@ -264,7 +304,7 @@ function App(){const route=useRoute();const [lastRoom,setLastRoom]=useState(rout
   </header>} sidebar={route.view==='settings'?undefined:<><ProjectIndex active={active} onSelect={selectRoom} meta={onPrivateHost?roomsMeta:null}/><PanelHandle width={railWidth} setWidth={setRailWidth} min={200} max={420} label="Project index width" edge="right"/></>}>
     {route.view==='settings'?<SettingsPage install={install} canInstall={canInstall} onBack={leaveSettings} reduced={reduced} onChange={setReduced} scale={scale} onScale={setScale} light={light} onPolarity={setLight}/>:<SketchSplitLayout className="desk" ratio={[4,1.35]} gap={0} left={<section className="conversation" aria-labelledby="thread-title">
       <header className="thread-top">
-        <SketchDrawer title="Projects" side="left" size={288} open={mobile} onOpenChange={setMobile} className="chalk-project-drawer" trigger={<SketchButton className="project-toggle" variant="secondary" size="sm" aria-label="Show projects"><Icon name="menu"/></SketchButton>}><SketchDrawerDescription className="visually-hidden">Project chats</SketchDrawerDescription><ProjectIndex active={active} onSelect={selectRoom} meta={onPrivateHost?roomsMeta:null}/></SketchDrawer>
+        <SketchDrawer title="Projects" side="left" size={288} open={mobile} onOpenChange={setMobile} className="chalk-project-drawer" trigger={<SketchButton className="project-toggle" variant="secondary" size="sm" aria-label="Show projects"><Icon name="menu"/></SketchButton>}><SketchDrawerDescription className="visually-hidden">Project chats</SketchDrawerDescription><ProjectIndex active={active} onSelect={selectRoom} meta={onPrivateHost?roomsMeta:null}/><div className="drawer-subagents"><Subagents list={subagents}/></div></SketchDrawer>
         <div className="thread-name"><Label>Chalk / Conversation</Label><SketchText id="thread-title" as="h1" variant="heading">{room.title}</SketchText></div>
         <div className="thread-controls">{thread.emulator&&<a className="emulator-link" href={thread.emulator.url} target="_blank" rel="noopener noreferrer"><Icon name="phone"/>Emulator</a>}{onPrivateHost&&<Label>{thread.error?'Offline':thread.checked?`Checked ${timeLabel(thread.checked)}`:'Checking'}</Label>}</div>
       </header>
@@ -277,6 +317,7 @@ function App(){const route=useRoute();const [lastRoom,setLastRoom]=useState(rout
       <SketchText variant="heading" as="h2">Instinct</SketchText>
       
       <SketchOutline className="margin-note-status" shape="rounded" tone="muted"><Label>{onPrivateHost?(thread.error?'Offline':'Private'):'Sign in'}</Label></SketchOutline>
+      <Subagents list={subagents}/>
     </aside></>}/>}
   </SketchAppShell>
   </SketchPaper></MotionConfig>}

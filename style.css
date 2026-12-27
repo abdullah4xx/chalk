@@ -228,3 +228,22 @@ label[data-state="on"] .sketch-toggle-track{--sketch-fill-ghost:var(--chalk-mark
   label[data-state]:active{--sketch-fg:var(--chalk-mark);color:var(--chalk-mark)!important}
   .mast-actions button:active,.project-toggle:active,.send-actions button:active{background:var(--chalk-touch-press)!important}
 }
+
+/* ---- Subagents: who is working, from a real report ---- */
+.subagents{margin-top:var(--pad);display:grid;gap:var(--tight);min-width:0}
+.subagent-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--tight)}
+.subagent{display:grid;gap:3px;padding:8px 10px;border-left:1px solid var(--sketch-border);min-width:0}
+.subagent.is-working{border-left-color:var(--chalk-mark)}
+.subagent-top{display:flex;align-items:baseline;gap:8px;min-width:0}
+.subagent-name{font:600 .86rem/1.2 var(--sketch-font-body);color:var(--sketch-fg);overflow-wrap:anywhere}
+.subagent-project{font-family:var(--sketch-font-body);font-size:.6rem;letter-spacing:.1em;text-transform:uppercase;color:var(--sketch-muted);white-space:nowrap}
+.subagent-task{font:.78rem/1.35 var(--sketch-font-body);color:var(--sketch-muted);overflow-wrap:anywhere}
+.subagent-state{display:inline-flex;align-items:center;gap:6px;font-family:var(--sketch-font-body);font-size:.62rem;line-height:1;letter-spacing:.1em;text-transform:uppercase;color:var(--sketch-muted)}
+.subagent-dot{width:7px;height:7px;border-radius:50%;border:1px solid currentColor}
+.subagent.is-working .subagent-state{color:var(--chalk-mark)}
+.subagent.is-working .subagent-dot{background:var(--chalk-mark);border-color:var(--chalk-mark);animation:subagent-pulse 2.4s ease-in-out infinite}
+.subagent-empty{margin:0;font-family:var(--sketch-font-body);font-size:.85rem;line-height:1.5;color:var(--sketch-muted)}
+.drawer-subagents{padding-top:var(--gutter)}
+@keyframes subagent-pulse{0%,100%{opacity:1}50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.subagent-dot{animation:none}}
+@media(max-width:700px){.subagent{padding:10px}}
