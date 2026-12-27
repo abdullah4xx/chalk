@@ -248,9 +248,21 @@ label[data-state="on"] .sketch-toggle-track{--sketch-fill-ghost:var(--chalk-mark
 @media(prefers-reduced-motion:reduce){.subagent-dot{animation:none}}
 @media(max-width:700px){.subagent{padding:10px}}
 .passkeys{display:grid;gap:var(--tight);min-width:0}
-.passkey-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--tight);min-width:0}
+.passkey-list{list-style:none;margin:0;padding:0;display:grid;gap:12px;min-width:0}
 .passkey-row{display:flex;align-items:center;gap:var(--tight);flex-wrap:wrap;min-width:0}
 .passkey-name{font:600 .9rem/1.3 var(--sketch-font-body)}
 .passkey-empty{margin:0;font:.85rem/1.45 var(--sketch-font-body);color:var(--sketch-muted)}
 .passkey-note{color:var(--sketch-fg)}
 .passkeys>button{justify-self:start}
+
+/* Hit areas: the drawn shapes stay where they are, the tappable box grows to 44px. */
+.landing-enter{padding:12px 8px;margin:-12px -8px;min-height:44px;box-sizing:border-box}
+.settings-page .preference-row>button,.settings-page .scale-row button,.settings-page .install-row button,.settings-page .sign-out button,.settings-page .passkeys button{position:relative}
+.settings-page .preference-row>button::after,.settings-page .scale-row button::after,.settings-page .install-row button::after,.settings-page .sign-out button::after,.settings-page .passkeys button::after{content:"";position:absolute;left:-2px;right:-2px;top:50%;transform:translateY(-50%);height:44px}
+.settings-page label.sketch-interactive{position:relative}
+.settings-page label.sketch-interactive::after{content:"";position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);height:44px}
+@media(max-width:700px){
+  .preview-rail{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;overflow:visible}
+  .preview-rail>.meta{flex:0 0 100%}
+  .preview-room{font-size:.85rem}
+}

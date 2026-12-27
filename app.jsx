@@ -7,7 +7,7 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='26';
+const build='27';
 const rooms=[{key:'board',title:'The board',purpose:'What you hand off.',icon:'hash',messages:[]},{key:'design',title:'Design notes',purpose:'How it should look.',icon:'message-square',messages:[]},{key:'build',title:'Build notes',purpose:'What got shipped.',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
@@ -196,7 +196,7 @@ function Composer({room,draft,onDraft,onSent}){
   return <form className="composer real-composer" onSubmit={send}>
     {file&&<div className="attachment-draft"><Label>{file.name} / {Math.ceil(file.size/1024)} KiB</Label><SketchButton size="sm" variant="tertiary" aria-label="Remove file" disabled={busy} onClick={()=>{setFile(null);operation.current=null;}}><Icon name="close"/></SketchButton></div>}
     <SketchTextarea className="chalk-ink" data-ink-delay="90" onFocus={event=>drawInk(event.currentTarget.parentElement)} rows={2} maxLength={4000} value={draft} onValueChange={value=>{onDraft(value);operation.current=null;setStatus('');}} placeholder="Message…" aria-label="Message" disabled={busy}/>
-    <div className="send-actions"><input type="file" ref={filePicker} onChange={pick} hidden/><SketchButton size="sm" variant="secondary" disabled={busy} aria-label="Attach file (256 KiB max)" onClick={()=>filePicker.current?.click()}><Icon name="paperclip"/></SketchButton><SketchButton size="sm" type="submit" disabled={busy||(!draft.trim()&&!file)} aria-label="Send message"><Icon name="send"/></SketchButton></div>
+    <div className="send-actions"><input type="file" ref={filePicker} onChange={pick} hidden/><SketchButton size="sm" variant="secondary" disabled={busy} aria-label="Attach a file (256 KiB max)" onClick={()=>filePicker.current?.click()}><Icon name="upload" size={18}/></SketchButton><SketchButton size="sm" type="submit" disabled={busy||(!draft.trim()&&!file)} aria-label="Send message"><Icon name="send"/></SketchButton></div>
     <Label role="status" className="composer-status">{status || '256 KiB max'}</Label>
   </form>
 }
