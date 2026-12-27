@@ -1,55 +1,5 @@
 [
   {
-    "name": "H-Ali13381/hermes-linux-ricing",
-    "skills": [
-      "H-Ali13381_hermes-linux-ricing",
-      "hermes-cli-skin"
-    ]
-  },
-  {
-    "name": "Kaivian/ui-ux-agent-skills",
-    "skills": [
-      "a11y-wcag-audit",
-      "ai-interface-patterns",
-      "data-table-design",
-      "design-to-code-handoff",
-      "forms-and-flows",
-      "micro-interactions-motion",
-      "navigation-ia-search",
-      "responsive-layout-craft",
-      "ui-component-architecture",
-      "ui-design-system",
-      "ux-audit-heuristics",
-      "ux-writing-i18n"
-    ]
-  },
-  {
-    "name": "Leonxlnx/taste-skill",
-    "skills": [
-      "taste-copywriting",
-      "taste-skill",
-      "brand-mark",
-      "character",
-      "data-picture",
-      "illustrate",
-      "image-direction",
-      "index",
-      "mascot",
-      "objects",
-      "operations",
-      "photographic",
-      "print",
-      "signal",
-      "space",
-      "type",
-      "workspace"
-    ]
-  },
-  {
-    "name": "LinklyAI/awesome-ai-design-skills",
-    "skills": []
-  },
-  {
     "name": "addyosmani/agent-skills",
     "skills": [
       "accessibility-engineering",
@@ -150,10 +100,60 @@
     "skills": []
   },
   {
+    "name": "H-Ali13381/hermes-linux-ricing",
+    "skills": [
+      "H-Ali13381_hermes-linux-ricing",
+      "hermes-cli-skin"
+    ]
+  },
+  {
     "name": "jakubkrehel/make-interfaces-feel-better",
     "skills": [
       "make-interfaces-feel-better"
     ]
+  },
+  {
+    "name": "Kaivian/ui-ux-agent-skills",
+    "skills": [
+      "a11y-wcag-audit",
+      "ai-interface-patterns",
+      "data-table-design",
+      "design-to-code-handoff",
+      "forms-and-flows",
+      "micro-interactions-motion",
+      "navigation-ia-search",
+      "responsive-layout-craft",
+      "ui-component-architecture",
+      "ui-design-system",
+      "ux-audit-heuristics",
+      "ux-writing-i18n"
+    ]
+  },
+  {
+    "name": "Leonxlnx/taste-skill",
+    "skills": [
+      "taste-copywriting",
+      "taste-skill",
+      "brand-mark",
+      "character",
+      "data-picture",
+      "illustrate",
+      "image-direction",
+      "index",
+      "mascot",
+      "objects",
+      "operations",
+      "photographic",
+      "print",
+      "signal",
+      "space",
+      "type",
+      "workspace"
+    ]
+  },
+  {
+    "name": "LinklyAI/awesome-ai-design-skills",
+    "skills": []
   },
   {
     "name": "mfskys/M3E-Skills",
@@ -202,6 +202,61 @@
     "name": "nutlope/hallmark",
     "skills": [
       "hallmark"
+    ]
+  },
+  {
+    "name": "pbakaus/impeccable",
+    "skills": [
+      "impeccable",
+      "adapt",
+      "adapt.native",
+      "android",
+      "animate",
+      "audit",
+      "audit.native",
+      "bolder",
+      "clarify",
+      "colorize",
+      "component-review",
+      "craft",
+      "craft-floor",
+      "critique",
+      "critique-rubric",
+      "delight",
+      "distill",
+      "doctor",
+      "document",
+      "extract",
+      "generate",
+      "harden",
+      "hooks",
+      "init",
+      "ios",
+      "layout",
+      "live",
+      "live-setup",
+      "mode-operate",
+      "mode-persuade",
+      "mode-read",
+      "new-work",
+      "new-work-comp",
+      "new-work-world",
+      "onboard",
+      "operate",
+      "optimize",
+      "overdrive",
+      "polish",
+      "quieter",
+      "region-map",
+      "routing",
+      "shape",
+      "typeset",
+      "visualize",
+      "degraded/asset-producer",
+      "degraded/documenter",
+      "degraded/finish-reviewer",
+      "degraded/manual-edit-applier",
+      "degraded/motion-reviewer"
     ]
   },
   {

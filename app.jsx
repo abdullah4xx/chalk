@@ -7,7 +7,7 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='25';
+const build='26';
 const rooms=[{key:'board',title:'The board',purpose:'What you hand off.',icon:'hash',messages:[]},{key:'design',title:'Design notes',purpose:'How it should look.',icon:'message-square',messages:[]},{key:'build',title:'Build notes',purpose:'What got shipped.',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
