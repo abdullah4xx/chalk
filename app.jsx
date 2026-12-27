@@ -7,7 +7,7 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='27';
+const build='28';
 const rooms=[{key:'board',title:'The board',purpose:'What you hand off.',icon:'hash',messages:[]},{key:'design',title:'Design notes',purpose:'How it should look.',icon:'message-square',messages:[]},{key:'build',title:'Build notes',purpose:'What got shipped.',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
@@ -40,7 +40,7 @@ function useRoomsMeta(refreshKey){
   return meta;
 }
 function ProjectIndex({active,onSelect,meta}){const known=!!meta;const total=known?rooms.reduce((sum,r)=>sum+((meta[r.key]?.count)||0),0):null;
-  return <aside className="rail">
+  return <aside className="rail" aria-label="Project index">
   <Label className="rail-label">Project index</Label>
   <nav className="project-index room-index" aria-label="Projects and chats">
     <span className="room-group"><Icon name="folder-open"/><span>Chalk</span></span>
@@ -275,7 +275,7 @@ function Passkeys(){
 }
 function SettingsPage({onBack,reduced,onChange,scale,onScale,light,onPolarity,install,canInstall}){
   return <div className="settings-page">
-    <header className="settings-head">
+    <header className="settings-head" aria-label="Settings header">
       <SketchButton variant="secondary" size="sm" className="back-control" onClick={onBack} aria-label="Back to the conversation"><Icon name="arrow-left"/><span>Back</span></SketchButton>
       <SketchText as="h1" variant="display">Settings</SketchText>
     </header>
@@ -345,12 +345,12 @@ function App(){const route=useRoute();const [lastRoom,setLastRoom]=useState(rout
   const leaveSettings=()=>{if(history.length>1&&document.referrer!=='')history.back();else location.hash=`#/room/${lastRoom}`};
   if(!onPrivateHost)return <MotionConfig reducedMotion={reduced?'always':'user'}><SketchPaper className="chalk landing-shell" data-build={build}><Landing/></SketchPaper></MotionConfig>;
   return <MotionConfig reducedMotion={reduced?'always':'user'}><SketchPaper className="chalk" data-build={build}>
-  <SketchAppShell className={"workspace"+(route.view==='settings'?' no-rail':'')} sidebarWidth={248} header={<header className="masthead">
+  <SketchAppShell className={"workspace"+(route.view==='settings'?' no-rail':'')} sidebarWidth={248} header={<header className="masthead" aria-label="Workspace header">
     <a className="wordmark" href="#/room/board" aria-label="Chalk workspace, back to the first room" onClick={()=>selectRoom('board')}><SketchText variant="title" as="span">Chalk</SketchText><span className="mast-slash">/</span><Label className="brand-descriptor">Workspace</Label></a>
     <div className="mast-actions"><div className="mast-secondary">{install&&<SketchButton size="sm" variant="secondary" onClick={install} aria-label="Install Chalk">Install</SketchButton>}<Label>Build <span aria-hidden="true">/</span> {build}</Label></div><SketchButton variant="secondary" size="sm" aria-label="Settings" aria-current={route.view==='settings'?'page':undefined} onClick={openSettings}><Icon name="settings"/></SketchButton></div>
   </header>} sidebar={route.view==='settings'?undefined:<><ProjectIndex active={active} onSelect={selectRoom} meta={onPrivateHost?roomsMeta:null}/><PanelHandle width={railWidth} setWidth={setRailWidth} min={200} max={420} label="Project index width" edge="right"/></>}>
     {route.view==='settings'?<SettingsPage install={install} canInstall={canInstall} onBack={leaveSettings} reduced={reduced} onChange={setReduced} scale={scale} onScale={setScale} light={light} onPolarity={setLight}/>:<SketchSplitLayout className="desk" ratio={[4,1.35]} gap={0} left={<section className="conversation" aria-labelledby="thread-title">
-      <header className="thread-top">
+      <header className="thread-top" aria-label="Conversation header">
         <SketchDrawer title="Projects" side="left" size={288} open={mobile} onOpenChange={setMobile} className="chalk-project-drawer" trigger={<SketchButton className="project-toggle" variant="secondary" size="sm" aria-label="Show projects"><Icon name="menu"/></SketchButton>}><SketchDrawerDescription className="visually-hidden">Project chats</SketchDrawerDescription><ProjectIndex active={active} onSelect={selectRoom} meta={onPrivateHost?roomsMeta:null}/><div className="drawer-subagents"><Subagents list={subagents}/></div></SketchDrawer>
         <div className="thread-name"><Label>Chalk / Conversation</Label><SketchText id="thread-title" as="h1" variant="heading">{room.title}</SketchText></div>
         <div className="thread-controls">{thread.emulator&&<a className="emulator-link" href={thread.emulator.url} target="_blank" rel="noopener noreferrer"><Icon name="phone"/>Emulator</a>}{onPrivateHost&&<Label>{thread.error?'Offline':thread.checked?`Checked ${timeLabel(thread.checked)}`:'Checking'}</Label>}</div>
@@ -371,7 +371,7 @@ function App(){const route=useRoute();const [lastRoom,setLastRoom]=useState(rout
 function Landing(){
   const enter=privateWorkspace;
   return <div className="landing">
-    <header className="landing-head">
+    <header className="landing-head" aria-label="Site header">
       <a className="landing-name" href="./" aria-label="Chalk, home"><SketchText variant="title" as="span">Chalk</SketchText></a>
       <a className="landing-enter" href={enter}>Open workspace<Icon name="arrow-right"/></a>
     </header>
