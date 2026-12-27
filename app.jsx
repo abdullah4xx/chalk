@@ -7,7 +7,7 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='24';
+const build='25';
 const rooms=[{key:'board',title:'The board',purpose:'What you hand off.',icon:'hash',messages:[]},{key:'design',title:'Design notes',purpose:'How it should look.',icon:'message-square',messages:[]},{key:'build',title:'Build notes',purpose:'What got shipped.',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
@@ -230,6 +230,49 @@ function useRoute(){
   useEffect(()=>{const onHash=()=>setRoute(parse());window.addEventListener('hashchange',onHash);return()=>window.removeEventListener('hashchange',onHash);},[]);
   return route;
 }
+function b64url(buffer){let text='';for(const byte of new Uint8Array(buffer))text+=String.fromCharCode(byte);return btoa(text).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function fromB64url(value){return Uint8Array.from(atob(String(value).replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))}
+const passkeyHosts=['chalk.cc.cd','www.chalk.cc.cd'];
+function Passkeys(){
+  const [list,setList]=useState(null);
+  const [note,setNote]=useState('');
+  const [busy,setBusy]=useState(false);
+  const supported=typeof window!=='undefined'&&!!window.PublicKeyCredential&&!!navigator.credentials&&typeof navigator.credentials.create==='function'&&typeof navigator.credentials.get==='function';
+  const hostOk=passkeyHosts.includes(location.hostname);
+  useEffect(()=>{if(!onPrivateHost)return;let alive=true;getJSON('/api/passkeys').then(data=>{if(alive)setList(Array.isArray(data.passkeys)?data.passkeys:[])}).catch(()=>{if(alive)setList([])});return()=>{alive=false}},[]);
+  const reload=async()=>{const data=await getJSON('/api/passkeys');setList(Array.isArray(data.passkeys)?data.passkeys:[])};
+  async function add(){
+    if(busy)return;setBusy(true);setNote('');
+    try{
+      const options=await getJSON('/api/passkey/register/options',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});
+      const publicKey={...options.publicKey,challenge:fromB64url(options.publicKey.challenge),user:{...options.publicKey.user,id:fromB64url(options.publicKey.user.id)},excludeCredentials:(options.publicKey.excludeCredentials||[]).map(entry=>({...entry,id:fromB64url(entry.id)}))};
+      const credential=await navigator.credentials.create({publicKey});
+      const response=credential.response;
+      await getJSON('/api/passkey/register/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:credential.id,rawId:b64url(credential.rawId),type:credential.type,response:{clientDataJSON:b64url(response.clientDataJSON),attestationObject:b64url(response.attestationObject),transports:typeof response.getTransports==='function'?response.getTransports():[]}})});
+      await reload();
+      setNote('Added.');
+    }catch(error){
+      const name=error&&error.name;
+      setNote(name==='NotAllowedError'?'The prompt was cancelled or timed out.':name==='SecurityError'?'Passkeys need chalk.cc.cd.':(error&&error.message)||'That did not work.');
+    }finally{setBusy(false)}
+  }
+  async function remove(id){
+    if(busy)return;setBusy(true);setNote('');
+    try{await getJSON('/api/passkeys/'+id,{method:'DELETE'});await reload();setNote('Removed.');}
+    catch(error){setNote((error&&error.message)||'That did not work.');}
+    finally{setBusy(false)}
+  }
+  return <div className="passkeys">
+    {list&&list.length?<ul className="passkey-list">{list.map(item=><li key={item.id} className="passkey-row">
+      <span className="passkey-name">{item.label}</span>
+      <span className="meta">{item.lastUsedAt?'Used '+dayLabel(item.lastUsedAt):'Added '+dayLabel(item.createdAt)}</span>
+      <SketchButton variant="tertiary" size="sm" onClick={()=>remove(item.id)} disabled={busy}>Remove</SketchButton>
+    </li>)}</ul>:<p className="passkey-empty">{list?'No passkeys.':'Reading passkeys'}</p>}
+    {supported&&hostOk?<SketchButton variant="secondary" size="sm" onClick={add} disabled={busy}>Add a passkey</SketchButton>
+      :<p className="passkey-empty">{hostOk?'This browser cannot use passkeys.':'Passkeys work on chalk.cc.cd.'}</p>}
+    {note?<p className="meta passkey-note" role="status">{note}</p>:null}
+  </div>;
+}
 function SettingsPage({onBack,reduced,onChange,scale,onScale,light,onPolarity,install,canInstall}){
   return <div className="settings-page">
     <header className="settings-head">
@@ -247,6 +290,10 @@ function SettingsPage({onBack,reduced,onChange,scale,onScale,light,onPolarity,in
         <div className="preference-row"><SketchToggle checked={reduced} onCheckedChange={onChange} label="Reduce motion"/></div>
         {canInstall&&install&&<><SketchDivider className="chalk-ink"/><div className="preference-row install-row"><SketchButton variant="secondary" size="sm" onClick={install}>Install Chalk</SketchButton></div></>}
         {onPrivateHost&&<><SketchDivider className="chalk-ink"/><form className="preference-row sign-out" method="post" action="/logout"><SketchButton type="submit" variant="secondary" size="sm">Sign out</SketchButton></form></>}
+      </section>
+      <section className="settings-section" aria-labelledby="passkeys-title">
+        <SketchText id="passkeys-title" as="h2" variant="heading">Passkeys</SketchText>
+        <Passkeys/>
       </section>
       <section className="settings-section skills-section" aria-labelledby="skills-title">
         <Skills headingId="skills-title"/>

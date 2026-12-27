@@ -102,6 +102,135 @@ async function rateLimit(request,env,scope,id,limit,windowMs){
   if(!row)await env.DB.prepare('DELETE FROM login_limits WHERE expires_at<?').bind(now).run();
   return true;
 }
+const rpId='chalk.cc.cd';
+const rpName='Chalk';
+const passkeyOrigins=new Set(['https://chalk.cc.cd','https://www.chalk.cc.cd']);
+const b64url=(value)=>btoa(String.fromCharCode(...new Uint8Array(value))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+function fromB64url(value){
+  if(typeof value!=='string'||!value||value.length>4096||!/^[A-Za-z0-9_-]+$/.test(value))throw new HttpError(400,'Invalid passkey data');
+  try{return Uint8Array.from(atob(value.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));}catch{throw new HttpError(400,'Invalid passkey data');}
+}
+async function readJSON(request,limit){
+  if(request.headers.get('content-type')?.split(';')[0]!=='application/json')throw new HttpError(415,'Unsupported format');
+  const text=await body(request,limit);
+  try{return JSON.parse(text);}catch{throw new HttpError(400,'Invalid request');}
+}
+function cborValue(buf,state){
+  const length=(info)=>{
+    if(info<24)return info;
+    if(info===24)return buf[state.pos++];
+    if(info===25){const value=(buf[state.pos]<<8)|buf[state.pos+1];state.pos+=2;return value;}
+    if(info===26){const value=((buf[state.pos]<<24)|(buf[state.pos+1]<<16)|(buf[state.pos+2]<<8)|buf[state.pos+3])>>>0;state.pos+=4;return value;}
+    if(info===27){let value=0;for(let i=0;i<8;i++)value=value*256+buf[state.pos++];return value;}
+    throw new HttpError(400,'Invalid attestation');
+  };
+  const read=()=>{
+    if(state.pos>=buf.length)throw new HttpError(400,'Invalid attestation');
+    const head=buf[state.pos++],major=head>>5,info=head&31;
+    if(major===0)return length(info);
+    if(major===1)return -1-length(info);
+    if(major===2||major===3){const size=length(info);if(state.pos+size>buf.length)throw new HttpError(400,'Invalid attestation');const slice=buf.subarray(state.pos,state.pos+size);state.pos+=size;return major===2?slice:new TextDecoder().decode(slice);}
+    if(major===4){const size=length(info);const out=[];for(let i=0;i<size;i++)out.push(read());return out;}
+    if(major===5){const size=length(info);const out=new Map();for(let i=0;i<size;i++){const item=read();out.set(item,read());}return out;}
+    if(major===6){length(info);return read();}
+    if(info===20)return false;
+    if(info===21)return true;
+    return null;
+  };
+  return read();
+}
+function coseKey(cose){
+  const kty=cose.get(1);
+  if(kty===2&&cose.get(-1)===1)return {alg:'ES256',jwk:{kty:'EC',crv:'P-256',x:b64url(cose.get(-2)),y:b64url(cose.get(-3)),ext:true}};
+  if(kty===3)return {alg:'RS256',jwk:{kty:'RSA',n:b64url(cose.get(-1)),e:b64url(cose.get(-2)),ext:true}};
+  throw new HttpError(400,'That key type is not supported');
+}
+function importPasskey(jwk,alg){
+  return alg==='ES256'
+    ? crypto.subtle.importKey('jwk',jwk,{name:'ECDSA',namedCurve:'P-256'},false,['verify'])
+    : crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
+}
+function checkSignature(alg,key,signature,signed){
+  return alg==='ES256'
+    ? crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,signature,signed)
+    : crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,signature,signed);
+}
+let passkeyReady=false;
+async function ensurePasskeys(env){
+  if(passkeyReady)return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS passkeys(id TEXT PRIMARY KEY, role TEXT NOT NULL, credential_id TEXT NOT NULL UNIQUE, public_key TEXT NOT NULL, alg TEXT NOT NULL, sign_count INTEGER NOT NULL DEFAULT 0, transports TEXT, created_at INTEGER NOT NULL, last_used_at INTEGER)').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS passkey_challenges(id TEXT PRIMARY KEY, kind TEXT NOT NULL, role TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)').run();
+  passkeyReady=true;
+}
+async function newChallenge(env,kind){
+  const id=b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const now=Date.now();
+  await env.DB.prepare('DELETE FROM passkey_challenges WHERE expires_at<?').bind(now).run();
+  await env.DB.prepare('INSERT INTO passkey_challenges(id,kind,role,created_at,expires_at) VALUES(?,?,?,?,?)').bind(id,kind,'owner',now,now+300000).run();
+  return id;
+}
+async function takeChallenge(env,id,kind){
+  if(typeof id!=='string'||!id||id.length>200)throw new HttpError(400,'Challenge required');
+  const row=await env.DB.prepare('SELECT kind,expires_at FROM passkey_challenges WHERE id=?').bind(id).first();
+  if(!row)throw new HttpError(400,'That challenge has expired. Try again.');
+  await env.DB.prepare('DELETE FROM passkey_challenges WHERE id=?').bind(id).run();
+  if(row.kind!==kind||row.expires_at<=Date.now())throw new HttpError(400,'That challenge has expired. Try again.');
+}
+function readClientData(bytesIn,type){
+  let data;
+  try{data=JSON.parse(new TextDecoder().decode(bytesIn));}catch{throw new HttpError(400,'Invalid client data');}
+  if(data?.type!==type)throw new HttpError(400,'Wrong ceremony');
+  if(typeof data.challenge!=='string')throw new HttpError(400,'Missing challenge');
+  if(data.crossOrigin)throw new HttpError(400,'Cross-origin sign-in is not allowed');
+  if(!passkeyOrigins.has(data.origin))throw new HttpError(400,'Passkeys work on chalk.cc.cd');
+  return data;
+}
+async function checkRpId(rpIdHash){
+  const expected=new Uint8Array(await crypto.subtle.digest('SHA-256',encode.encode(rpId)));
+  if(rpIdHash.length!==32)throw new HttpError(400,'Wrong relying party');
+  let diff=0;for(let i=0;i<32;i++)diff|=rpIdHash[i]^expected[i];
+  if(diff)throw new HttpError(400,'Wrong relying party');
+}
+function authDataParts(authData){
+  if(!(authData instanceof Uint8Array)||authData.length<37)throw new HttpError(400,'Invalid authenticator data');
+  const flags=authData[32];
+  const signCount=((authData[33]<<24)|(authData[34]<<16)|(authData[35]<<8)|authData[36])>>>0;
+  return {rpIdHash:authData.subarray(0,32),flags,signCount,rest:authData.subarray(37)};
+}
+async function ownerUserHandle(env){return b64url(bytes(await mac(env.REPLY_KEY,'passkey-user/owner')).slice(0,16));}
+async function passkeyLogin(request,url,env){
+  if(request.method!=='POST')throw new HttpError(405,'Method not allowed');
+  checkOrigin(request,url,env);
+  await ensurePasskeys(env);
+  const ip=request.headers.get('cf-connecting-ip')||'unknown';
+  if(!await rateLimit(request,env,'passkey',ip,30,600000))throw new HttpError(429,'Too many attempts. Try again later.');
+  if(url.pathname==='/api/passkey/login/options'){
+    const rows=await env.DB.prepare('SELECT credential_id,transports FROM passkeys WHERE role=?').bind('owner').all();
+    if(!rows.results.length)throw new HttpError(409,'No passkey yet. Sign in with the password, then add one in Settings.');
+    return json({publicKey:{challenge:await newChallenge(env,'login'),rpId,timeout:120000,userVerification:'preferred',allowCredentials:rows.results.map(row=>({type:'public-key',id:row.credential_id,transports:String(row.transports||'').split(',').filter(Boolean)}))}});
+  }
+  const payload=await readJSON(request,64000);
+  const rawId=fromB64url(payload?.rawId);
+  const clientDataJSON=fromB64url(payload?.response?.clientDataJSON);
+  const authData=fromB64url(payload?.response?.authenticatorData);
+  const signature=fromB64url(payload?.response?.signature);
+  const data=readClientData(clientDataJSON,'webauthn.get');
+  await takeChallenge(env,data.challenge,'login');
+  const row=await env.DB.prepare('SELECT id,public_key,alg,sign_count FROM passkeys WHERE credential_id=?').bind(b64url(rawId)).first();
+  if(!row)throw new HttpError(401,'That passkey is not registered');
+  const {rpIdHash,flags,signCount}=authDataParts(authData);
+  await checkRpId(rpIdHash);
+  if(!(flags&1))throw new HttpError(400,'The authenticator did not verify the user');
+  const clientHash=new Uint8Array(await crypto.subtle.digest('SHA-256',clientDataJSON));
+  const signed=new Uint8Array(authData.length+clientHash.length);
+  signed.set(authData);signed.set(clientHash,authData.length);
+  const key=await importPasskey(JSON.parse(row.public_key),row.alg);
+  if(!await checkSignature(row.alg,key,signature,signed))throw new HttpError(401,'That passkey did not verify');
+  if(row.sign_count>0&&signCount>0&&signCount<=row.sign_count)throw new HttpError(401,'That passkey looks copied');
+  await env.DB.prepare('UPDATE passkeys SET sign_count=?,last_used_at=? WHERE id=?').bind(signCount,Date.now(),row.id).run();
+  const token=await newSession(env,'owner');
+  return new Response(JSON.stringify({ok:true}),{status:200,headers:{...safeHeaders,'Content-Type':'application/json; charset=utf-8','Set-Cookie':cookie(token,lifetime)}});
+}
 function loginForm(role,error='',nonce=''){
   const isOwner=role==='owner';const route=isOwner?'/login':'/relay';
   return `<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chalk</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><style>
@@ -114,7 +243,9 @@ function loginForm(role,error='',nonce=''){
   :root{color-scheme:dark;--paper:#181818;--ink:#efefef;--muted:#9a9a9a;--line:rgba(239,239,239,.35)}
   html,body{margin:0;height:100%}
   body{background:var(--paper);background-image:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1px);background-size:16px 16px;color:var(--ink);font-family:"Chalk Run","Chalk Arabic",sans-serif;display:grid;place-items:center;padding:24px}
-  main{width:min(100%,22rem);display:grid;gap:20px}
+  main{width:min(100%,22rem);display:grid;gap:20px;min-width:0}
+  main>*{min-width:0}
+  .field,.field-row,.box{min-width:0}
   h1{margin:0;font-family:"Chalk Drawn","Chalk Arabic",cursive;font-size:3rem;line-height:1;letter-spacing:-.02em}
   .label{display:block;font-family:"Chalk Run","Chalk Arabic",sans-serif;font-size:.68rem;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:650}
   form{display:grid;gap:12px}
@@ -142,6 +273,8 @@ function loginForm(role,error='',nonce=''){
     <div class="box"><svg viewBox="0 0 320 46" preserveAspectRatio="none" aria-hidden="true"><path d="M4 5 C90 1 210 8 316 4 C318 16 315 30 317 41 C220 45 100 40 4 43 C2 30 5 16 4 5 Z" fill="none" stroke="var(--line)" stroke-width="1.4"/></svg><button type="submit"><span>Sign in</span></button></div>
     ${error?`<p class="error" role="alert">${error}</p>`:''}
   </form>
+  ${isOwner?`<div class="box passkey-box"><svg viewBox="0 0 320 46" preserveAspectRatio="none" aria-hidden="true"><path d="M4 5 C90 1 210 8 316 4 C318 16 315 30 317 41 C220 45 100 40 4 43 C2 30 5 16 4 5 Z" fill="none" stroke="var(--line)" stroke-width="1.4"/></svg><button type="button" id="passkey"><span>Sign in with a passkey</span></button></div>
+  <p class="error passkey-note" id="passkey-note" role="status" hidden></p>`:''}
       <script nonce="${nonce}">
   (() => {
     const field = document.getElementById('secret');
@@ -164,10 +297,47 @@ function loginForm(role,error='',nonce=''){
       if (submit) { submit.disabled = true; submit.setAttribute('aria-disabled', 'true'); }
     });
   })();
+  (() => {
+    const passkey = document.getElementById('passkey');
+    const note = document.getElementById('passkey-note');
+    if (!passkey || !note) return;
+    const say = (message) => { note.textContent = message || ''; note.hidden = !message; };
+    const b64u = (buffer) => { let text = ''; for (const byte of new Uint8Array(buffer)) text += String.fromCharCode(byte); return btoa(text).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, ''); };
+    const unb64u = (value) => Uint8Array.from(atob(String(value).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    const supported = !!(window.PublicKeyCredential && navigator.credentials && typeof navigator.credentials.get === 'function');
+    if (!supported) {
+      passkey.disabled = true;
+      passkey.setAttribute('aria-disabled', 'true');
+      say('This browser cannot use passkeys.');
+      return;
+    }
+    passkey.addEventListener('click', async () => {
+      say('');
+      passkey.disabled = true;
+      try {
+        const optionsResponse = await fetch('/api/passkey/login/options', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+        const options = await optionsResponse.json();
+        if (!optionsResponse.ok) { say(options.error || 'Passkeys are not available.'); return; }
+        const publicKey = Object.assign({}, options.publicKey, { challenge: unb64u(options.publicKey.challenge) });
+        publicKey.allowCredentials = (options.publicKey.allowCredentials || []).map((entry) => Object.assign({}, entry, { id: unb64u(entry.id) }));
+        const assertion = await navigator.credentials.get({ publicKey });
+        const response = assertion.response;
+        const verify = await fetch('/api/passkey/login/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: assertion.id, rawId: b64u(assertion.rawId), type: assertion.type, response: { clientDataJSON: b64u(response.clientDataJSON), authenticatorData: b64u(response.authenticatorData), signature: b64u(response.signature), userHandle: response.userHandle ? b64u(response.userHandle) : null } }) });
+        const result = await verify.json();
+        if (verify.ok && result.ok) { location.assign('/app'); return; }
+        say(result.error || 'That passkey did not sign in.');
+      } catch (error) {
+        const name = error && error.name;
+        say(name === 'NotAllowedError' ? 'No passkey answered. Try again, or use the password.' : name === 'SecurityError' ? 'Passkeys need chalk.cc.cd.' : 'Passkeys are not available in this browser.');
+      } finally {
+        passkey.disabled = false;
+      }
+    });
+  })();
   </script>
   </main></html>`;
 }
-const loginCsp=nonce=>`default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; script-src 'nonce-${nonce}'`;
+const loginCsp=nonce=>`default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; script-src 'nonce-${nonce}'`;
 async function login(request,url,env,role){
   if(request.method==='GET'){const nonce=b64(crypto.getRandomValues(new Uint8Array(12)));return html(loginForm(role,'',nonce),200,{'Content-Security-Policy':loginCsp(nonce)});}
   if(request.method!=='POST')throw new HttpError(405,'Method not allowed');
@@ -207,6 +377,64 @@ async function liveEmulator(){
   }catch{return null;}
 }
 async function api(request,url,env,role){
+  if(url.pathname==='/api/passkeys'&&request.method==='GET'){
+    if(role!=='owner')throw new HttpError(403,'Owner only');
+    await ensurePasskeys(env);
+    const rows=await env.DB.prepare('SELECT id,created_at,last_used_at FROM passkeys WHERE role=? ORDER BY created_at').bind('owner').all();
+    return json({passkeys:rows.results.map((row,index)=>({id:row.id,label:`Passkey ${index+1}`,createdAt:new Date(row.created_at).toISOString(),lastUsedAt:row.last_used_at?new Date(row.last_used_at).toISOString():null}))});
+  }
+  const passkeyMatch=url.pathname.match(/^\/api\/passkeys\/([0-9a-f-]{36})$/);
+  if(passkeyMatch&&request.method==='DELETE'){
+    if(role!=='owner')throw new HttpError(403,'Owner only');
+    checkOrigin(request,url,env);
+    await ensurePasskeys(env);
+    await env.DB.prepare('DELETE FROM passkeys WHERE id=?').bind(passkeyMatch[1]).run();
+    return json({removed:true});
+  }
+  if(url.pathname==='/api/passkey/register/options'&&request.method==='POST'){
+    if(role!=='owner')throw new HttpError(403,'Owner only');
+    checkOrigin(request,url,env);
+    await ensurePasskeys(env);
+    const rows=await env.DB.prepare('SELECT credential_id,transports FROM passkeys WHERE role=?').bind('owner').all();
+    return json({publicKey:{
+      challenge:await newChallenge(env,'register'),
+      rp:{id:rpId,name:rpName},
+      user:{id:await ownerUserHandle(env),name:'abdullah',displayName:'Abdullah'},
+      pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+      timeout:120000,
+      attestation:'none',
+      authenticatorSelection:{residentKey:'preferred',requireResidentKey:false,userVerification:'preferred'},
+      excludeCredentials:rows.results.map(row=>({type:'public-key',id:row.credential_id,transports:String(row.transports||'').split(',').filter(Boolean)}))
+    }});
+  }
+  if(url.pathname==='/api/passkey/register/verify'&&request.method==='POST'){
+    if(role!=='owner')throw new HttpError(403,'Owner only');
+    checkOrigin(request,url,env);
+    await ensurePasskeys(env);
+    const payload=await readJSON(request,64000);
+    const clientDataJSON=fromB64url(payload?.response?.clientDataJSON);
+    const attestation=fromB64url(payload?.response?.attestationObject);
+    const data=readClientData(clientDataJSON,'webauthn.create');
+    await takeChallenge(env,data.challenge,'register');
+    const parsed=cborValue(attestation,{pos:0});
+    const authData=parsed instanceof Map?parsed.get('authData'):null;
+    if(!(authData instanceof Uint8Array))throw new HttpError(400,'Invalid attestation');
+    const {rpIdHash,flags,signCount,rest}=authDataParts(authData);
+    await checkRpId(rpIdHash);
+    if(!(flags&1))throw new HttpError(400,'The authenticator did not verify the user');
+    if(!(flags&0x40))throw new HttpError(400,'The authenticator sent no credential');
+    if(rest.length<19)throw new HttpError(400,'Invalid credential');
+    const idLength=(rest[16]<<8)|rest[17];
+    if(idLength<16||idLength>1023||rest.length<18+idLength+1)throw new HttpError(400,'Invalid credential');
+    const credentialId=rest.subarray(18,18+idLength);
+    const cose=cborValue(rest.subarray(18+idLength),{pos:0});
+    if(!(cose instanceof Map))throw new HttpError(400,'Invalid key');
+    const {alg,jwk}=coseKey(cose);
+    const transports=Array.isArray(payload?.response?.transports)?payload.response.transports.filter(item=>typeof item==='string'&&/^[a-z]{2,12}$/.test(item)).join(','):'';
+    await env.DB.prepare('INSERT INTO passkeys(id,role,credential_id,public_key,alg,sign_count,transports,created_at,last_used_at) VALUES(?,?,?,?,?,?,?,?,NULL) ON CONFLICT(credential_id) DO UPDATE SET public_key=excluded.public_key,alg=excluded.alg,transports=excluded.transports,created_at=excluded.created_at').bind(crypto.randomUUID(),'owner',b64url(credentialId),JSON.stringify(jwk),alg,signCount,transports,Date.now()).run();
+    const row=await env.DB.prepare('SELECT id,created_at FROM passkeys WHERE credential_id=?').bind(b64url(credentialId)).first();
+    return json({passkey:{id:row.id,createdAt:new Date(row.created_at).toISOString()}},201);
+  }
   if(url.pathname==='/api/keys'){
     if(role!=='owner')throw new HttpError(403,'Owner only');
     if(request.method==='GET'){const rows=await env.DB.prepare('SELECT id,label,role,created_at,revoked FROM api_keys ORDER BY created_at').all();return json({keys:rows.results.map(({id,label,role,created_at,revoked})=>({id,label,role,createdAt:new Date(created_at).toISOString(),revoked:!!revoked}))});}
@@ -333,6 +561,7 @@ export default {async fetch(request,env){
     if(url.pathname==='/login')return await login(request,url,env,'owner');
     if(url.pathname==='/relay')return await login(request,url,env,'assistant');
     if(url.pathname==='/logout'&&request.method==='POST'){checkOrigin(request,url,env);const token=request.headers.get('cookie')?.split(/;\s*/).find(s=>s.startsWith(`${cookieName}=`))?.slice(cookieName.length+1);if(token)await env.DB.prepare('UPDATE sessions SET revoked=1 WHERE id=?').bind(await mac(env.REPLY_KEY,token)).run();return redirect('/login',{'Set-Cookie':cookie('',0)});}
+    if(url.pathname==='/api/passkey/login/options'||url.pathname==='/api/passkey/login/verify')return await passkeyLogin(request,url,env);
     const role=await actor(request,env);
     if(url.pathname==='/app'&&request.method==='GET')return role?await app(env,url.origin):redirect('/login');
     if(url.pathname.startsWith('/api/')){if(!role)throw new HttpError(401,'Sign-in required');return await api(request,url,env,role);}
