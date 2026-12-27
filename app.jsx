@@ -7,7 +7,7 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='28';
+const build='29';
 const rooms=[{key:'board',title:'The board',purpose:'What you hand off.',icon:'hash',messages:[]},{key:'design',title:'Design notes',purpose:'How it should look.',icon:'message-square',messages:[]},{key:'build',title:'Build notes',purpose:'What got shipped.',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
@@ -129,16 +129,16 @@ function useSubagents(){
   },[]);
   return list;
 }
-function Subagents({list}){
+function Subagents({list,compact=false}){
   const now=Date.now();
-  return <section className="subagents" aria-label="Subagents">
-    <Label>Subagents</Label><SketchDivider className="chalk-ink"/>
+  return <section className={'subagents'+(compact?' is-compact':'')} aria-label="Subagents">
+    <Label>Subagents</Label>{compact?null:<SketchDivider className="chalk-ink"/>}
     {list.length?<ul className="subagent-list">{list.map(agent=>{
       const fresh=now-Date.parse(agent.updatedAt)<10*60000;
       const working=agent.state==='working'&&fresh;
       return <li key={agent.id} className={'subagent '+(working?'is-working':'is-idle')}>
-        <span className="subagent-top"><span className="subagent-name">{agent.name}</span><span className="subagent-project">{agent.project}</span></span>
-        {agent.task?<span className="subagent-task">{agent.task}</span>:null}
+        <span className="subagent-top"><span className="subagent-name">{agent.name}</span>{compact?null:<span className="subagent-project">{agent.project}</span>}</span>
+        {!compact&&agent.task?<span className="subagent-task">{agent.task}</span>:null}
         <span className="subagent-state"><span className="subagent-dot" aria-hidden="true"/>{working?'Working':`Last seen ${timeLabel(agent.updatedAt)}`}</span>
       </li>;
     })}</ul>:<p className="subagent-empty">No subagents.</p>}
@@ -357,6 +357,7 @@ function App(){const route=useRoute();const [lastRoom,setLastRoom]=useState(rout
       </header>
       <SketchDivider className="chalk-ink"/>
       <Thread room={room} messages={thread.messages} onOlder={thread.onOlder} hasOlder={thread.older}/>
+      <div className="conversation-subagents"><Subagents list={subagents} compact/></div>
       <Composer key={room.key} room={room} draft={drafts[active] || ''} onDraft={(value)=>setDrafts(prev=>({...prev,[active]:value}))} onSent={thread.sent}/>
     </section>} right={<><PanelHandle width={marginWidth} setWidth={setMarginWidth} min={220} max={520} invert label="Instinct margin width" edge="left"/><aside className="margin-note" aria-label="Thread details">
       <Label>Status</Label><SketchDivider className="chalk-ink"/>
