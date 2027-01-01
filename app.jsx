@@ -7,7 +7,7 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='34';
+const build='35';
 const rooms=[{key:'board',title:'The board',purpose:'What you hand off.',icon:'hash',messages:[]},{key:'design',title:'Design notes',purpose:'How it should look.',icon:'message-square',messages:[]},{key:'build',title:'Build notes',purpose:'What got shipped.',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
@@ -281,11 +281,11 @@ function Passkeys(){
 const quietLabel=(minutes)=>{const m=Math.max(0,Math.round(minutes));if(m<60)return `Quiet ${m}m`;const h=Math.floor(m/60);if(h<24)return `Quiet ${h}h`;return `Quiet ${Math.floor(h/24)}d`};
 const whenLabel=(value)=>{if(!value)return '';const d=new Date(value),now=new Date();if(d.toDateString()===now.toDateString())return timeLabel(value);const yesterday=new Date(now);yesterday.setDate(now.getDate()-1);if(d.toDateString()===yesterday.toDateString())return 'Yesterday '+timeLabel(value);return new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short'}).format(d)+' '+timeLabel(value)};
 function useAgents(){
-  const [state,setState]=useState({loading:true,projects:[],totals:{agents:0,running:0},checkedAt:null,error:''});
+  const [state,setState]=useState({loading:true,projects:[],totals:{agents:0,running:0,finished:0},checkedAt:null,error:''});
   useEffect(()=>{
     if(!onPrivateHost)return;
     let alive=true;const controller=new AbortController();
-    const read=async()=>{try{const data=await getJSON('/api/agents',{signal:controller.signal});if(!alive)return;setState({loading:false,projects:Array.isArray(data.projects)?data.projects:[],totals:data.totals||{agents:0,running:0},checkedAt:data.checkedAt,error:''});}catch(error){if(alive)setState(prev=>({...prev,loading:false,error:(error&&error.message)||'Offline'}));}};
+    const read=async()=>{try{const data=await getJSON('/api/agents',{signal:controller.signal});if(!alive)return;setState({loading:false,projects:Array.isArray(data.projects)?data.projects:[],totals:data.totals||{agents:0,running:0,finished:0},checkedAt:data.checkedAt,error:''});}catch(error){if(alive)setState(prev=>({...prev,loading:false,error:(error&&error.message)||'Offline'}));}};
     void read();
     const timer=setInterval(()=>{if(document.visibilityState==='visible')void read();},20000);
     const onVisible=()=>{if(document.visibilityState==='visible')void read();};
@@ -296,11 +296,11 @@ function useAgents(){
 }
 const beatLabel=(seconds)=>{const s=Math.max(0,Math.round(seconds||0));if(s<60)return `${s}s`;const m=Math.floor(s/60);if(m<60)return `${m}m`;const h=Math.floor(m/60);if(h<24)return `${h}h`;return `${Math.floor(h/24)}d`};
 function AgentCard({agent}){
-  const stateText=agent.running?'Working':'Idle';
-  return <article className={'agent-card'+(agent.running?' is-running':' is-quiet')}>
+  const stateText=agent.running?'Working':agent.finished?`Finished ${beatLabel(agent.secondsAgo)} ago`:'Idle';
+  return <article className={'agent-card'+(agent.running?' is-running':agent.finished?' is-finished':' is-quiet')}>
     <div className="agent-head"><span className="agent-name">{agent.name}</span><span className="agent-state"><span className="agent-dot" aria-hidden="true"/>{stateText}</span></div>
     {agent.note?<p className="agent-task">{agent.note}</p>:null}
-    <div className="agent-foot"><Label>{agent.secondsAgo<60?'Beat just now':`Beat ${beatLabel(agent.secondsAgo)} ago`}</Label>{agent.url?<a className="agent-link" href={agent.url} target="_blank" rel="noopener noreferrer"><Label>Open</Label><Icon name="arrow-right" size={12}/></a>:null}</div>
+    <div className="agent-foot">{agent.finished?null:<Label>{agent.secondsAgo<60?'Beat just now':`Beat ${beatLabel(agent.secondsAgo)} ago`}</Label>}{agent.url?<a className="agent-link" href={agent.url} target="_blank" rel="noopener noreferrer"><Label>Open</Label><Icon name="arrow-right" size={12}/></a>:null}</div>
   </article>;
 }
 function AgentsPage({onBack}){
@@ -310,11 +310,11 @@ function AgentsPage({onBack}){
     <header className="agents-head">
       <SketchButton variant="secondary" size="sm" className="back-control" onClick={onBack} aria-label="Back to the conversation"><Icon name="arrow-left"/><span>Back</span></SketchButton>
       <SketchText as="h1" variant="display">Agents</SketchText>
-      <Label className="agents-count">{totals.agents?`${totals.agents} ${totals.agents===1?'agent':'agents'} · ${totals.running} working`:'No agents'}</Label>
+      <Label className="agents-count">{totals.agents?`${totals.agents} ${totals.agents===1?'agent':'agents'} · ${totals.running} working${totals.finished?` · ${totals.finished} finished`:''}`:'No agents'}</Label>
     </header>
     <SketchDivider className="chalk-ink"/>
     {data.projects.length?data.projects.map(group=><section className="agents-group" key={group.project} aria-label={group.project}>
-      <div className="agents-group-head"><Label>{group.project}</Label><Label>{group.running?`${group.running} working`:'quiet'}</Label></div>
+      <div className="agents-group-head"><Label>{group.project}</Label><Label>{group.running?`${group.running} working`:group.finished?`${group.finished} finished`:'quiet'}</Label></div>
       <SketchDivider className="chalk-ink"/>
       <div className="agent-list">{group.agents.map(agent=><AgentCard key={agent.id} agent={agent}/>)}</div>
     </section>):<div className="blank"><SketchText variant="body" as="p">{data.loading?'Reading agents':'No agents are reporting yet.'}</SketchText></div>}

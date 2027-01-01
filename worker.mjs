@@ -539,7 +539,8 @@ async function api(request,url,env,role,ctx){
   }
   if(url.pathname==='/api/agents'&&request.method==='GET'){
     await ensureSubagents(env);
-    const list=(await env.DB.prepare("SELECT id,name,project,task,state,updated_at,room,note,url FROM subagents WHERE (state IS NULL OR state<>'done') ORDER BY updated_at DESC LIMIT 100").all()).results;
+    const dayAgo=Date.now()-24*60*60*1000;
+    const list=(await env.DB.prepare("SELECT id,name,project,task,state,updated_at,room,note,url FROM subagents WHERE (state IS NULL OR state<>'done' OR updated_at>?) ORDER BY updated_at DESC LIMIT 100").bind(dayAgo).all()).results;
     let updates=[],outputs=[];
     if(list.length){
       const marks=list.map(()=>'?').join(',');
@@ -551,20 +552,24 @@ async function api(request,url,env,role,ctx){
     const byId=new Map();
     for(const row of list){
       const age=Math.max(0,now-row.updated_at);
-      byId.set(row.id,{id:row.id,name:row.name,project:row.project,room:row.room||null,task:row.note||row.task,note:row.note||null,url:row.url||null,state:row.state,updatedAt:new Date(row.updated_at).toISOString(),lastSeen:new Date(row.updated_at).toISOString(),secondsAgo:Math.round(age/1000),running:row.state==='working'&&age<10*60000,quietMinutes:Math.round(age/60000),updates:[],outputs:[]});
+      const running=row.state==='working'&&age<10*60000;
+      byId.set(row.id,{id:row.id,name:row.name,project:row.project,room:row.room||null,task:row.note||row.task,note:row.note||null,url:row.url||null,state:row.state,updatedAt:new Date(row.updated_at).toISOString(),lastSeen:new Date(row.updated_at).toISOString(),secondsAgo:Math.round(age/1000),running,finished:row.state==='done'&&!running,quietMinutes:Math.round(age/60000),updates:[],outputs:[]});
     }
     for(const item of updates){const agent=byId.get(item.subagent_id);if(agent&&agent.updates.length<5)agent.updates.push({text:item.text,at:new Date(item.created_at).toISOString()});}
     for(const item of outputs){const agent=byId.get(item.subagent_id);if(agent&&agent.outputs.length<8)agent.outputs.push({kind:item.kind,label:item.label,url:item.url,at:new Date(item.created_at).toISOString()});}
     const projects=new Map();
     for(const agent of byId.values()){
-      if(!projects.has(agent.project))projects.set(agent.project,{project:agent.project,agents:[],running:0,quiet:0});
+      if(!projects.has(agent.project))projects.set(agent.project,{project:agent.project,agents:[],running:0,quiet:0,finished:0});
       const group=projects.get(agent.project);
       group.agents.push(agent);
-      if(agent.running)group.running++;else group.quiet++;
+      if(agent.running)group.running++;
+      else if(agent.finished){group.quiet++;group.finished++;}
+      else group.quiet++;
     }
     const grouped=[...projects.values()].map(group=>({...group,agents:group.agents.sort((a,b)=>(b.running?1:0)-(a.running?1:0)||Date.parse(b.updatedAt)-Date.parse(a.updatedAt))}));
     grouped.sort((a,b)=>b.running-a.running||Date.parse(b.agents[0]?.updatedAt||0)-Date.parse(a.agents[0]?.updatedAt||0));
-    return json({projects:grouped,totals:{agents:byId.size,running:[...byId.values()].filter(agent=>agent.running).length},checkedAt:new Date().toISOString()});
+    const all=[...byId.values()];
+    return json({projects:grouped,totals:{agents:all.length,running:all.filter(agent=>agent.running).length,finished:all.filter(agent=>agent.finished).length},checkedAt:new Date().toISOString()});
   }
   const subMatch=url.pathname.match(/^\/api\/subagents\/([a-z0-9-]{1,64})$/);
   if(subMatch&&request.method==='DELETE'){

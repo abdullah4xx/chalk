@@ -346,3 +346,8 @@ label[data-state="on"] .sketch-toggle-track{--sketch-fill-ghost:var(--chalk-mark
 .agent-foot .meta{white-space:normal}
 .agent-link{display:inline-flex;align-items:center;gap:5px;text-decoration:none;color:var(--sketch-muted)}
 .agent-link:hover .meta,.agent-link:focus-visible .meta{color:var(--sketch-fg)}
+
+/* Finished agents stay on the page for the day, quieter than the ones working now. */
+.agent-card.is-finished{border-left-style:dashed}
+.agent-card.is-finished .agent-name{color:var(--sketch-muted)}
+.agent-card.is-finished .agent-state{color:var(--sketch-muted)}
