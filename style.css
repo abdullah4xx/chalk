@@ -239,9 +239,9 @@ label[data-state="on"] .sketch-toggle-track{--sketch-fill-ghost:var(--chalk-mark
 .subagent-project{font-family:var(--sketch-font-body);font-size:.6rem;letter-spacing:.1em;text-transform:uppercase;color:var(--sketch-muted);white-space:nowrap}
 .subagent-task{font:.78rem/1.35 var(--sketch-font-body);color:var(--sketch-muted);overflow-wrap:anywhere}
 .subagent-state{display:inline-flex;align-items:center;gap:6px;font-family:var(--sketch-font-body);font-size:.62rem;line-height:1;letter-spacing:.1em;text-transform:uppercase;color:var(--sketch-muted)}
-.subagent-dot{width:7px;height:7px;border-radius:50%;border:1px solid currentColor}
+.subagent-dot{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.4;flex:none}
 .subagent.is-working .subagent-state{color:var(--chalk-mark)}
-.subagent.is-working .subagent-dot{background:var(--chalk-mark);border-color:var(--chalk-mark);animation:subagent-pulse 2.4s ease-in-out infinite}
+.subagent.is-working .subagent-dot{background:var(--chalk-mark);opacity:1;animation:subagent-pulse 2.4s ease-in-out infinite}
 .subagent-empty{margin:0;font-family:var(--sketch-font-body);font-size:.85rem;line-height:1.5;color:var(--sketch-muted)}
 .drawer-subagents{padding-top:var(--gutter)}
 @keyframes subagent-pulse{0%,100%{opacity:1}50%{opacity:.35}}
@@ -276,17 +276,20 @@ label[data-state="on"] .sketch-toggle-track{--sketch-fill-ghost:var(--chalk-mark
   .landing-preview{margin-top:22px}
 }
 
-/* Subagents on the phone's conversation screen: compact, below the thread, above the composer. */
+/* Subagents in the room itself: under the thread, above the composer, wherever the details rail is hidden. */
 .conversation-subagents{display:none}
-@media(max-width:700px){
-  .conversation-subagents{display:block;border-top:1px solid var(--sketch-border);padding:8px var(--gutter) 2px;max-height:104px;overflow-y:auto;scrollbar-width:thin}
+@media(max-width:1050px),(min-width:701px) and (max-width:1240px) and (orientation:landscape){
+  .conversation-subagents{display:block;border-top:1px solid var(--sketch-border);padding:8px var(--gutter) 2px;max-height:150px;overflow-y:auto;scrollbar-width:thin}
   .conversation-subagents .subagents{margin-top:0;gap:2px}
-  .conversation-subagents .subagent-list{gap:2px}
-  .subagents.is-compact .subagent{display:flex;align-items:center;gap:8px;padding:4px 8px}
-  .subagents.is-compact .subagent-top{flex:1 1 auto;min-width:0;display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-  .subagents.is-compact .subagent-name{font-size:.8rem}
-  .subagents.is-compact .subagent-state{flex:none;font-size:.58rem}
-  .subagents.is-compact .subagent-empty{font-size:.78rem}
+  .conversation-subagents .subagent-list{gap:4px}
+  .conversation-subagents .subagent{padding:6px 8px;gap:1px}
+  .conversation-subagents .subagent-task{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media(max-width:700px){
+  .conversation-subagents{max-height:120px}
+  .conversation-subagents .subagent-name{font-size:.82rem}
+  .conversation-subagents .subagent-state{font-size:.58rem}
+  .conversation-subagents .subagent-task{font-size:.74rem}
 }
 
 /* Agents view: who is working, on what, what they produced. */
@@ -305,8 +308,8 @@ label[data-state="on"] .sketch-toggle-track{--sketch-fill-ghost:var(--chalk-mark
 .agent-name{font:600 1rem/1.2 var(--sketch-font-body);color:var(--sketch-fg);overflow-wrap:anywhere}
 .agent-state{display:inline-flex;align-items:center;gap:6px;font-family:var(--sketch-font-body);font-size:.62rem;line-height:1;letter-spacing:.1em;text-transform:uppercase;color:var(--sketch-muted);white-space:nowrap}
 .agent-card.is-running .agent-state{color:var(--chalk-mark)}
-.agent-dot{width:7px;height:7px;border-radius:50%;border:1px solid currentColor;flex:none}
-.agent-card.is-running .agent-dot{background:var(--chalk-mark);border-color:var(--chalk-mark);animation:subagent-pulse 2.4s ease-in-out infinite}
+.agent-dot{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.4;flex:none}
+.agent-card.is-running .agent-dot{background:var(--chalk-mark);opacity:1;animation:subagent-pulse 2.4s ease-in-out infinite}
 .agent-task{margin:0;font:.86rem/1.4 var(--sketch-font-body);color:var(--sketch-fg);overflow-wrap:anywhere}
 .agent-updates{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:3px}
 .agent-updates li{display:flex;gap:10px;min-width:0;font:.78rem/1.35 var(--sketch-font-body);color:var(--sketch-muted)}

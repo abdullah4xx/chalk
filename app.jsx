@@ -7,7 +7,7 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='30';
+const build='31';
 const rooms=[{key:'board',title:'The board',purpose:'What you hand off.',icon:'hash',messages:[]},{key:'design',title:'Design notes',purpose:'How it should look.',icon:'message-square',messages:[]},{key:'build',title:'Build notes',purpose:'What got shipped.',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
@@ -116,17 +116,18 @@ async function getJSON(endpoint,options={}){
   if(!response.ok)throw new Error(data.error||'Request failed');
   return data;
 }
-function useSubagents(){
+function useSubagents(room){
   const [list,setList]=useState([]);
   useEffect(()=>{
     if(!onPrivateHost)return;
     const controller=new AbortController();
-    const read=async()=>{try{const data=await getJSON('/api/subagents',{signal:controller.signal});if(!controller.signal.aborted)setList(Array.isArray(data.subagents)?data.subagents:[]);}catch{}};
+    const endpoint=room?`/api/subagents?room=${encodeURIComponent(room)}`:'/api/subagents';
+    const read=async()=>{try{const data=await getJSON(endpoint,{signal:controller.signal});if(!controller.signal.aborted)setList(Array.isArray(data.subagents)?data.subagents:[]);}catch{}};
     const refresh=()=>{if(document.visibilityState==='visible')void read();};
     void read();const timer=setInterval(refresh,15000);
     document.addEventListener('visibilitychange',refresh);
     return ()=>{controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
-  },[]);
+  },[room]);
   return list;
 }
 function Subagents({list,compact=false}){
@@ -382,7 +383,7 @@ function useWorkspaceSize(){
 function App(){const route=useRoute();const [lastRoom,setLastRoom]=useState(route.view==='room'?route.room:'board');const active=route.view==='settings'?lastRoom:route.room;const [mobile,setMobile]=useState(false);const [drafts,setDrafts]=useState({});const [reduced,setReduced]=useMotionChoice();const [scale,setScale]=useWorkspaceSize();const [light,setLight]=usePolarity();const [railWidth,setRailWidth]=usePanelWidth('chalk.rail-width',248,200,420);const [marginWidth,setMarginWidth]=usePanelWidth('chalk.margin-width',330,220,520);
   const thread=useThread(active);
   const roomsMeta=useRoomsMeta(thread.checked||route.view);
-  const subagents=useSubagents();
+  const subagents=useSubagents(route.view==='room'?route.room:null);
   useChalkDraw(active,reduced);
   const room=rooms.find(r=>r.key===active); const selectRoom=key=>{setLastRoom(key);setMobile(false);try{localStorage.setItem('chalk.room',key)}catch{}location.hash=`#/room/${key}`};const {canInstall,ask:install}=useInstall();
   useEffect(()=>{if(route.view==='room')setLastRoom(route.room);},[route]);
@@ -402,7 +403,7 @@ function App(){const route=useRoute();const [lastRoom,setLastRoom]=useState(rout
       </header>
       <SketchDivider className="chalk-ink"/>
       <Thread room={room} messages={thread.messages} onOlder={thread.onOlder} hasOlder={thread.older}/>
-      <div className="conversation-subagents"><Subagents list={subagents} compact/></div>
+      <div className="conversation-subagents"><Subagents list={subagents}/></div>
       <Composer key={room.key} room={room} draft={drafts[active] || ''} onDraft={(value)=>setDrafts(prev=>({...prev,[active]:value}))} onSent={thread.sent}/>
     </section>} right={<><PanelHandle width={marginWidth} setWidth={setMarginWidth} min={220} max={520} invert label="Instinct margin width" edge="left"/><aside className="margin-note" aria-label="Thread details">
       <Label>Status</Label><SketchDivider className="chalk-ink"/>

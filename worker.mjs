@@ -355,13 +355,14 @@ async function login(request,url,env,role){
 let subagentsReady=false;
 async function ensureSubagents(env){
   if(subagentsReady)return;
-  await env.DB.prepare('CREATE TABLE IF NOT EXISTS subagents(id TEXT PRIMARY KEY, name TEXT NOT NULL, project TEXT NOT NULL, task TEXT NOT NULL, state TEXT NOT NULL, updated_at INTEGER NOT NULL)').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS subagents(id TEXT PRIMARY KEY, name TEXT NOT NULL, project TEXT NOT NULL, task TEXT NOT NULL, state TEXT NOT NULL, updated_at INTEGER NOT NULL, room TEXT)').run();
+  try{await env.DB.prepare('ALTER TABLE subagents ADD COLUMN room TEXT').run();}catch{}
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS subagent_updates(id TEXT PRIMARY KEY, subagent_id TEXT NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL)').run();
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS subagent_outputs(id TEXT PRIMARY KEY, subagent_id TEXT NOT NULL, kind TEXT NOT NULL, label TEXT NOT NULL, url TEXT NOT NULL, created_at INTEGER NOT NULL)').run();
   subagentsReady=true;
 }
 const cleanText=(value,max)=>{if(typeof value!=='string')return '';return value.replace(/[\x00-\x1F\x7F]+/g,' ').trim().slice(0,max);};
-const toSubagent=({id,name,project,task,state,updated_at})=>({id,name,project,task,state,updatedAt:new Date(updated_at).toISOString()});
+const toSubagent=({id,name,project,task,state,updated_at,room})=>({id,name,project,task,state,room:room||null,updatedAt:new Date(updated_at).toISOString()});
 const toMessage = ({id,room,role,client_id,text,created_at,file_name,file_size})=>({id,room,role,clientId:client_id,text:text===emptyAttachmentText&&file_name?'':text,createdAt:new Date(created_at).toISOString(),file:file_name?{name:file_name,size:file_size,url:`/api/rooms/${room}/files/${id}`}:null});
 function decodeAttachment(data){
   if(data===undefined||data===null)return null;
@@ -468,7 +469,11 @@ async function api(request,url,env,role,ctx){
   if(url.pathname==='/api/subagents'){
     await ensureSubagents(env);
     if(request.method==='GET'){
-      const rows=await env.DB.prepare('SELECT id,name,project,task,state,updated_at FROM subagents ORDER BY updated_at DESC LIMIT 50').all();
+      const scope=url.searchParams.get('room');
+      const base='SELECT id,name,project,task,state,updated_at,room FROM subagents';
+      const rows=scope
+        ? await env.DB.prepare(`${base} WHERE room IS NULL OR room='' OR room=? ORDER BY updated_at DESC LIMIT 50`).bind(cleanText(scope,16)).all()
+        : await env.DB.prepare(`${base} ORDER BY updated_at DESC LIMIT 50`).all();
       return json({subagents:rows.results.map(toSubagent),checkedAt:new Date().toISOString()});
     }
     if(request.method==='POST'){
@@ -477,9 +482,11 @@ async function api(request,url,env,role,ctx){
       let bodyValue;try{bodyValue=JSON.parse(await body(request,2048));}catch{throw new HttpError(400,'Invalid report');}
       const name=cleanText(bodyValue?.name,60),project=cleanText(bodyValue?.project,40),task=cleanText(bodyValue?.task,160);
       const state=bodyValue?.state==='idle'?'idle':'working';
+      const reported=cleanText(bodyValue?.room,16).toLowerCase();
+      const room=rooms.some(r=>r.key===reported)?reported:null;
       if(!name||!project)throw new HttpError(400,'Name and project required');
       const id=(`${project}-${name}`).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,64)||crypto.randomUUID();
-      await env.DB.prepare('INSERT INTO subagents(id,name,project,task,state,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,project=excluded.project,task=excluded.task,state=excluded.state,updated_at=excluded.updated_at').bind(id,name,project,task,state,Date.now()).run();
+      await env.DB.prepare('INSERT INTO subagents(id,name,project,task,state,updated_at,room) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,project=excluded.project,task=excluded.task,state=excluded.state,updated_at=excluded.updated_at,room=excluded.room').bind(id,name,project,task,state,Date.now(),room).run();
       const progress=cleanText(bodyValue?.progress,200);
       if(progress)await env.DB.prepare('INSERT INTO subagent_updates(id,subagent_id,text,created_at) VALUES(?,?,?,?)').bind(crypto.randomUUID(),id,progress,Date.now()).run();
       const output=bodyValue?.output;
@@ -488,14 +495,14 @@ async function api(request,url,env,role,ctx){
         const kind=['page','repo','release','file','screenshot','other'].includes(output.kind)?output.kind:'other';
         if(label)await env.DB.prepare('INSERT INTO subagent_outputs(id,subagent_id,kind,label,url,created_at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),id,kind,label,output.url,Date.now()).run();
       }
-      const row=await env.DB.prepare('SELECT id,name,project,task,state,updated_at FROM subagents WHERE id=?').bind(id).first();
+      const row=await env.DB.prepare('SELECT id,name,project,task,state,updated_at,room FROM subagents WHERE id=?').bind(id).first();
       return json({subagent:toSubagent(row)},201);
     }
     throw new HttpError(405,'Method not allowed');
   }
   if(url.pathname==='/api/agents'&&request.method==='GET'){
     await ensureSubagents(env);
-    const list=(await env.DB.prepare('SELECT id,name,project,task,state,updated_at FROM subagents ORDER BY updated_at DESC LIMIT 100').all()).results;
+    const list=(await env.DB.prepare('SELECT id,name,project,task,state,updated_at,room FROM subagents ORDER BY updated_at DESC LIMIT 100').all()).results;
     let updates=[],outputs=[];
     if(list.length){
       const marks=list.map(()=>'?').join(',');
@@ -507,7 +514,7 @@ async function api(request,url,env,role,ctx){
     const byId=new Map();
     for(const row of list){
       const age=Math.max(0,now-row.updated_at);
-      byId.set(row.id,{id:row.id,name:row.name,project:row.project,task:row.task,state:row.state,updatedAt:new Date(row.updated_at).toISOString(),running:row.state==='working'&&age<10*60000,quietMinutes:Math.round(age/60000),updates:[],outputs:[]});
+      byId.set(row.id,{id:row.id,name:row.name,project:row.project,room:row.room||null,task:row.task,state:row.state,updatedAt:new Date(row.updated_at).toISOString(),running:row.state==='working'&&age<10*60000,quietMinutes:Math.round(age/60000),updates:[],outputs:[]});
     }
     for(const item of updates){const agent=byId.get(item.subagent_id);if(agent&&agent.updates.length<5)agent.updates.push({text:item.text,at:new Date(item.created_at).toISOString()});}
     for(const item of outputs){const agent=byId.get(item.subagent_id);if(agent&&agent.outputs.length<8)agent.outputs.push({kind:item.kind,label:item.label,url:item.url,at:new Date(item.created_at).toISOString()});}
