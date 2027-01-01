@@ -7,7 +7,7 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='32';
+const build='33';
 const rooms=[{key:'board',title:'The board',purpose:'What you hand off.',icon:'hash',messages:[]},{key:'design',title:'Design notes',purpose:'How it should look.',icon:'message-square',messages:[]},{key:'build',title:'Build notes',purpose:'What got shipped.',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
@@ -33,10 +33,11 @@ const Icon=({name,size=16})=><SketchIcon name={name} size={size}/>;
 function Label({children,className='',...props}){return <SketchText variant="caption" {...props} className={'meta '+className}>{children}</SketchText>}
 
 function useRoomsMeta(refreshKey){
-  const [meta,setMeta]=useState({});
-  useEffect(()=>{if(!onPrivateHost)return;let alive=true;
-    getJSON('/api/rooms').then(data=>{if(!alive)return;const next={};for(const r of data.rooms||[])next[r.key]={count:r.count||0,lastMessageAt:r.lastMessageAt||null};setMeta(next)}).catch(()=>{});
-    return ()=>{alive=false}},[refreshKey]);
+  const [meta,setMeta]=useState(null);
+  useEffect(()=>{if(!onPrivateHost)return;let alive=true;let timer=null;
+    const read=(attempt=0)=>{getJSON('/api/rooms').then(data=>{if(!alive)return;const next={};for(const r of data.rooms||[])next[r.key]={count:r.count||0,lastMessageAt:r.lastMessageAt||null};setMeta(next)}).catch(()=>{if(alive&&attempt<3)timer=setTimeout(()=>read(attempt+1),1200)})};
+    void read();
+    return ()=>{alive=false;if(timer)clearTimeout(timer)}},[refreshKey]);
   return meta;
 }
 function ProjectIndex({active,onSelect,meta}){const known=!!meta;const total=known?rooms.reduce((sum,r)=>sum+((meta[r.key]?.count)||0),0):null;

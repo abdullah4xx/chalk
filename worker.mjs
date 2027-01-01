@@ -385,6 +385,26 @@ async function notifyAgent(env,room,messageId,text){
     await fetch(env.AGENT_WEBHOOK,{method:'POST',headers:{'content-type':'application/json','x-chalk-signature':await mac(env.REPLY_KEY,payload)},body:payload,signal:AbortSignal.timeout(8000)});
   }catch{/* the room simply stays unanswered */}
 }
+const roomNames={board:'The board',design:'Design notes',build:'Build notes'};
+const replyPrompt=(room)=>`You are the agent inside Chalk, a private chalk-drawn workspace, answering in the room called "${roomNames[room]||room}". Reply in the same language the person wrote in, usually Egyptian Arabic or English. Keep it short: one to three sentences, plain text, no headings, no lists, no emoji. You cannot browse and you have no tools here; if you do not know something, say so in one line instead of inventing it.`;
+async function answerInRoom(env,room){
+  if(!env.AI)return;
+  const rows=await env.DB.prepare('SELECT role,text FROM messages WHERE room=? ORDER BY id DESC LIMIT 20').bind(room).all();
+  const history=rows.results.slice().reverse();
+  const messages=[{role:'system',content:replyPrompt(room)}];
+  for(const item of history){
+    const role=item.role==='owner'?'user':'assistant';
+    const text=(item.text||'').trim();
+    if(!text)continue;
+    if(messages.length>1&&messages[messages.length-1].role===role)messages[messages.length-1].content+='\n'+text;
+    else messages.push({role,content:text});
+  }
+  if(messages.length<2)return;
+  const result=await env.AI.run(env.MODEL||'@cf/meta/llama-3.3-70b-instruct-fp8-fast',{messages,max_tokens:400});
+  const text=String((result&&(result.response||result.result))||'').trim();
+  if(!text)return;
+  await env.DB.prepare('INSERT INTO messages(room,role,client_id,text,created_at,file_name,file_size,file_digest,file_data) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(room,role,client_id) DO NOTHING').bind(room,'assistant',crypto.randomUUID(),text.slice(0,4000),Date.now(),null,null,null,null).run();
+}
 async function api(request,url,env,role,ctx){
   if(url.pathname==='/api/passkeys'&&request.method==='GET'){
     if(role!=='owner')throw new HttpError(403,'Owner only');
@@ -598,7 +618,10 @@ async function api(request,url,env,role,ctx){
   const stored=await env.DB.prepare(`SELECT ${messageColumns} FROM messages WHERE room=? AND role=? AND client_id=?`).bind(room,role,clientId).first();
   if(!stored)throw new HttpError(503,'Could not store message');
   if(stored.text!==storedText||stored.file_name!==(file?.name??null)||stored.file_digest!==digest)throw new HttpError(409,'Already used');
-  if(role==='owner'&&write.meta.changes&&env.AGENT_WEBHOOK&&ctx)ctx.waitUntil(notifyAgent(env,room,stored.id,storedText));
+  if(role==='owner'&&write.meta.changes&&ctx){
+    if(env.AI)ctx.waitUntil(answerInRoom(env,room));
+    else if(env.AGENT_WEBHOOK)ctx.waitUntil(notifyAgent(env,room,stored.id,storedText));
+  }
   return json({message:toMessage(stored)},write.meta.changes?201:200);
 }
 async function app(env,origin){
