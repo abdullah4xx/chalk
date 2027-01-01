@@ -7,7 +7,7 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='31';
+const build='32';
 const rooms=[{key:'board',title:'The board',purpose:'What you hand off.',icon:'hash',messages:[]},{key:'design',title:'Design notes',purpose:'How it should look.',icon:'message-square',messages:[]},{key:'build',title:'Build notes',purpose:'What got shipped.',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
@@ -86,7 +86,7 @@ function Character({position}){return <figure className={'character character-'+
   {position==='board'&&<figcaption><SketchDivider className="chalk-ink stage-floor" data-ink-delay="150"/><SketchText variant="note">Instinct</SketchText></figcaption>}
 </figure>}
 
-function Thread({messages,room,onOlder,hasOlder}){
+function Thread({messages,room,onOlder,hasOlder,onDelete}){
   const scroller=useRef(null);const seenCount=useRef(0);const seenRoom=useRef(room.key);
   useEffect(()=>{
     const el=scroller.current;if(!el)return;
@@ -102,7 +102,7 @@ function Thread({messages,room,onOlder,hasOlder}){
     {hasOlder&&<SketchButton variant="tertiary" size="sm" onClick={onOlder}>Older</SketchButton>}
     {messages.map((message,i)=><article key={message.id} className={'entry '+(message.role==='owner'?'outbound':'inbound')} style={{'--entry-delay':`${Math.min(i,3)*70}ms`}}>
       <span className="entry-tab"><Icon name={message.role==='owner'?'arrow-right':'arrow-left'}/></span>
-      <div><div className="entry-byline"><Label>{message.role==='owner'?'You':'Instinct'}</Label><time dateTime={message.createdAt}>{timeLabel(message.createdAt)}</time></div><SketchOutline className="entry-text chalk-ink" data-ink-delay={Math.min(i,3)*70} shape="rounded" tone="muted">
+      <div><div className="entry-byline"><Label>{message.role==='owner'?'You':'Instinct'}</Label><time dateTime={message.createdAt}>{timeLabel(message.createdAt)}</time>{onDelete?<button type="button" className="entry-delete" onClick={()=>onDelete(message)} aria-label="Delete this message"><Icon name="close" size={12}/></button>:null}</div><SketchOutline className="entry-text chalk-ink" data-ink-delay={Math.min(i,3)*70} shape="rounded" tone="muted">
         {message.text&&<SketchText variant="body" as="p">{message.text}</SketchText>}
         {message.file&&<a className="message-file" href={message.file.url} download><Icon name="paperclip"/>{message.file.name}<span>{Math.ceil(message.file.size/1024)} KiB</span></a>}
       </SketchOutline></div>
@@ -181,7 +181,8 @@ function useThread(key){
   },[key,generation]);
   const older=()=>{if(view.key!==key||!view.messages.length)return;const controller=current.current;getJSON(`${q}/messages?before=${view.messages[0].id}`,{signal:controller?.signal}).then(data=>{if(!controller?.signal.aborted)apply(data,false,true);}).catch(()=>{});};
   const sent=(message)=>{apply({messages:[message],checkedAt:new Date().toISOString()});[1500,3000,5000,8000,12000,18000,26000,36000].forEach(ms=>setTimeout(()=>{if(poke.current)poke.current();},ms));};
-  return {messages:view.key===key?view.messages:[],checked:view.key===key?view.checked:null,error:view.key===key&&view.error,older:view.key===key&&view.older,onOlder:older,sent,emulator:emulator?.key===key&&Date.parse(emulator.expiresAt)>Date.now()?emulator:null,refresh:()=>setGeneration(n=>n+1)};
+  const remove=(message)=>{getJSON(`${q}/messages/${message.id}`,{method:'DELETE'}).then(()=>setView(old=>({...old,messages:old.messages.filter(item=>item.id!==message.id)}))).catch(()=>{if(poke.current)poke.current();});};
+  return {messages:view.key===key?view.messages:[],checked:view.key===key?view.checked:null,error:view.key===key&&view.error,older:view.key===key&&view.older,onOlder:older,sent,remove,emulator:emulator?.key===key&&Date.parse(emulator.expiresAt)>Date.now()?emulator:null,refresh:()=>setGeneration(n=>n+1)};
 }
 function Composer({room,draft,onDraft,onSent}){
   const [status,setStatus]=useState('');const [file,setFile]=useState(null);const [busy,setBusy]=useState(false);const filePicker=useRef(null);const operation=useRef(null);
@@ -402,7 +403,7 @@ function App(){const route=useRoute();const [lastRoom,setLastRoom]=useState(rout
         <div className="thread-controls">{thread.emulator&&<a className="emulator-link" href={thread.emulator.url} target="_blank" rel="noopener noreferrer"><Icon name="phone"/>Emulator</a>}{onPrivateHost&&<Label>{thread.error?'Offline':thread.checked?`Checked ${timeLabel(thread.checked)}`:'Checking'}</Label>}</div>
       </header>
       <SketchDivider className="chalk-ink"/>
-      <Thread room={room} messages={thread.messages} onOlder={thread.onOlder} hasOlder={thread.older}/>
+      <Thread room={room} messages={thread.messages} onOlder={thread.onOlder} hasOlder={thread.older} onDelete={thread.remove}/>
       <div className="conversation-subagents"><Subagents list={subagents}/></div>
       <Composer key={room.key} room={room} draft={drafts[active] || ''} onDraft={(value)=>setDrafts(prev=>({...prev,[active]:value}))} onSent={thread.sent}/>
     </section>} right={<><PanelHandle width={marginWidth} setWidth={setMarginWidth} min={220} max={520} invert label="Instinct margin width" edge="left"/><aside className="margin-note" aria-label="Thread details">

@@ -549,6 +549,14 @@ async function api(request,url,env,role,ctx){
     const name=encodeURIComponent(file.file_name).replace(/['()*]/g,c=>`%${c.charCodeAt(0).toString(16)}`);
     return new Response(data,{headers:{...safeHeaders,'Content-Type':'application/octet-stream','Content-Disposition':`attachment; filename*=UTF-8''${name}`,'Content-Security-Policy':"default-src 'none'; sandbox"}});
   }
+  const messageMatch=url.pathname.match(/^\/api\/rooms\/(board|design|build)\/messages\/(\d{1,12})$/);
+  if(messageMatch&&request.method==='DELETE'){
+    if(role!=='owner')throw new HttpError(403,'Owner only');
+    checkOrigin(request,url,env);
+    const removed=await env.DB.prepare('DELETE FROM messages WHERE room=? AND id=?').bind(messageMatch[1],Number(messageMatch[2])).run();
+    if(!removed.meta.changes)throw new HttpError(404,'Message not found');
+    return json({removed:true});
+  }
   const match=url.pathname.match(/^\/api\/rooms\/(board|design|build)\/(messages|emulator)$/);
   if(!match)throw new HttpError(404,'Not found');
   const [,room,resource]=match;

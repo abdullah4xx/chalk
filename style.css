@@ -331,3 +331,12 @@ label[data-state="on"] .sketch-toggle-track{--sketch-fill-ghost:var(--chalk-mark
   .agent-outputs a{width:100%;justify-content:space-between}
   .agent-out-label{flex:1 1 auto}
 }
+
+/* The desk goes single-column wherever the details rail is hidden, so the composer keeps the full width. */
+@media(max-width:1050px),(min-width:701px) and (max-width:1240px) and (orientation:landscape){
+  .desk{grid-template-columns:minmax(0,1fr)!important}
+  .desk>.conversation{width:100%}
+}
+/* Owner delete: quiet until the byline is touched, with a comfortable tap area. */
+.entry-delete{display:inline-flex;align-items:center;justify-content:center;padding:10px;margin:-10px -10px -10px 0;border:0;background:none;color:var(--sketch-muted);opacity:.5;cursor:pointer;line-height:0}
+.entry-delete:hover,.entry-delete:focus-visible{opacity:1;color:var(--sketch-fg)}
