@@ -7,7 +7,7 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='29';
+const build='30';
 const rooms=[{key:'board',title:'The board',purpose:'What you hand off.',icon:'hash',messages:[]},{key:'design',title:'Design notes',purpose:'How it should look.',icon:'message-square',messages:[]},{key:'build',title:'Build notes',purpose:'What got shipped.',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
@@ -132,7 +132,7 @@ function useSubagents(){
 function Subagents({list,compact=false}){
   const now=Date.now();
   return <section className={'subagents'+(compact?' is-compact':'')} aria-label="Subagents">
-    <Label>Subagents</Label>{compact?null:<SketchDivider className="chalk-ink"/>}
+    <a className="subagents-open" href="#/agents"><Label>Subagents</Label><Icon name="arrow-right" size={12}/></a>{compact?null:<SketchDivider className="chalk-ink"/>}
     {list.length?<ul className="subagent-list">{list.map(agent=>{
       const fresh=now-Date.parse(agent.updatedAt)<10*60000;
       const working=agent.state==='working'&&fresh;
@@ -147,7 +147,7 @@ function Subagents({list,compact=false}){
 function useThread(key){
   const [view,setView]=useState({key,messages:[],checked:null,error:false,older:false});
   const [emulator,setEmulator]=useState(null);
-  const current=useRef(null);
+  const current=useRef(null);const poke=useRef(null);
   const q=`/api/rooms/${key}`;
   const apply=(data,replace=false,prepend=false)=>setView(old=>{
     const baseline=replace||old.key!==key?[]:old.messages;const mapped=new Map([...baseline,...data.messages].map(m=>[m.id,m]));
@@ -173,12 +173,13 @@ function useThread(key){
     };
     const checkEmulator=async()=>{try{const data=await getJSON(`${q}/emulator`,options);if(!controller.signal.aborted)setEmulator(data.emulator?{...data.emulator,key}:null);}catch{if(!controller.signal.aborted)setEmulator(null);}};
     let ticks=0;const refresh=()=>{if(document.visibilityState!=='visible')return;void read();if(++ticks%4===0)void checkEmulator();};
+    poke.current=()=>{void read();};
     void read();void checkEmulator();const timer=setInterval(refresh,15000);const expiryTimer=setInterval(()=>setEmulator(old=>old&&Date.parse(old.expiresAt)<=Date.now()?null:old),1000);
     document.addEventListener('visibilitychange',refresh);
     return ()=>{controller.abort();clearInterval(timer);clearInterval(expiryTimer);document.removeEventListener('visibilitychange',refresh);};
   },[key,generation]);
   const older=()=>{if(view.key!==key||!view.messages.length)return;const controller=current.current;getJSON(`${q}/messages?before=${view.messages[0].id}`,{signal:controller?.signal}).then(data=>{if(!controller?.signal.aborted)apply(data,false,true);}).catch(()=>{});};
-  const sent=(message)=>{apply({messages:[message],checkedAt:new Date().toISOString()});};
+  const sent=(message)=>{apply({messages:[message],checkedAt:new Date().toISOString()});[1500,3000,5000,8000,12000,18000,26000,36000].forEach(ms=>setTimeout(()=>{if(poke.current)poke.current();},ms));};
   return {messages:view.key===key?view.messages:[],checked:view.key===key?view.checked:null,error:view.key===key&&view.error,older:view.key===key&&view.older,onOlder:older,sent,emulator:emulator?.key===key&&Date.parse(emulator.expiresAt)>Date.now()?emulator:null,refresh:()=>setGeneration(n=>n+1)};
 }
 function Composer({room,draft,onDraft,onSent}){
@@ -225,7 +226,7 @@ function usePolarity(){
   return [light,setLight];
 }
 function useRoute(){
-  const parse=()=>{const m=location.hash.match(/^#\/(settings|room)(?:\/(board|design|build))?$/);if(m)return {view:m[1],room:m[2]||'board'};const saved=localStorage.getItem('chalk.room');return {view:'room',room:rooms.some(r=>r.key===saved)?saved:'board'};};
+  const parse=()=>{const m=location.hash.match(/^#\/(settings|agents|room)(?:\/(board|design|build))?$/);if(m)return {view:m[1],room:m[2]||'board'};const saved=localStorage.getItem('chalk.room');return {view:'room',room:rooms.some(r=>r.key===saved)?saved:'board'};};
   const [route,setRoute]=useState(parse);
   useEffect(()=>{const onHash=()=>setRoute(parse());window.addEventListener('hashchange',onHash);return()=>window.removeEventListener('hashchange',onHash);},[]);
   return route;
@@ -271,6 +272,50 @@ function Passkeys(){
     {supported&&hostOk?<SketchButton variant="secondary" size="sm" onClick={add} disabled={busy}>Add a passkey</SketchButton>
       :<p className="passkey-empty">{hostOk?'This browser cannot use passkeys.':'Passkeys work on chalk.cc.cd.'}</p>}
     {note?<p className="meta passkey-note" role="status">{note}</p>:null}
+  </div>;
+}
+
+const quietLabel=(minutes)=>{const m=Math.max(0,Math.round(minutes));if(m<60)return `Quiet ${m}m`;const h=Math.floor(m/60);if(h<24)return `Quiet ${h}h`;return `Quiet ${Math.floor(h/24)}d`};
+const whenLabel=(value)=>{if(!value)return '';const d=new Date(value),now=new Date();if(d.toDateString()===now.toDateString())return timeLabel(value);const yesterday=new Date(now);yesterday.setDate(now.getDate()-1);if(d.toDateString()===yesterday.toDateString())return 'Yesterday '+timeLabel(value);return new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short'}).format(d)+' '+timeLabel(value)};
+function useAgents(){
+  const [state,setState]=useState({loading:true,projects:[],totals:{agents:0,running:0},checkedAt:null,error:''});
+  useEffect(()=>{
+    if(!onPrivateHost)return;
+    let alive=true;const controller=new AbortController();
+    const read=async()=>{try{const data=await getJSON('/api/agents',{signal:controller.signal});if(!alive)return;setState({loading:false,projects:Array.isArray(data.projects)?data.projects:[],totals:data.totals||{agents:0,running:0},checkedAt:data.checkedAt,error:''});}catch(error){if(alive)setState(prev=>({...prev,loading:false,error:(error&&error.message)||'Offline'}));}};
+    void read();
+    const timer=setInterval(()=>{if(document.visibilityState==='visible')void read();},20000);
+    const onVisible=()=>{if(document.visibilityState==='visible')void read();};
+    document.addEventListener('visibilitychange',onVisible);
+    return ()=>{alive=false;controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',onVisible);};
+  },[]);
+  return state;
+}
+function AgentCard({agent}){
+  const stateText=agent.running?'Working':agent.state==='idle'?`Idle ${whenLabel(agent.updatedAt)}`:quietLabel(agent.quietMinutes);
+  return <article className={'agent-card'+(agent.running?' is-running':' is-quiet')}>
+    <div className="agent-head"><span className="agent-name">{agent.name}</span><span className="agent-state"><span className="agent-dot" aria-hidden="true"/>{stateText}</span></div>
+    {agent.task?<p className="agent-task">{agent.task}</p>:null}
+    {agent.updates.length?<ol className="agent-updates">{agent.updates.map((item,index)=><li key={index}><span className="agent-time">{whenLabel(item.at)}</span><span className="agent-note">{item.text}</span></li>)}</ol>:null}
+    {agent.outputs.length?<ul className="agent-outputs">{agent.outputs.map((item,index)=><li key={index}><a href={item.url} target="_blank" rel="noopener noreferrer"><span className="agent-out-kind">{item.kind}</span><span className="agent-out-label">{item.label}</span><Icon name="arrow-right" size={13}/></a></li>)}</ul>:null}
+  </article>;
+}
+function AgentsPage({onBack}){
+  const data=useAgents();
+  const totals=data.totals;
+  return <div className="agents-page">
+    <header className="agents-head">
+      <SketchButton variant="secondary" size="sm" className="back-control" onClick={onBack} aria-label="Back to the conversation"><Icon name="arrow-left"/><span>Back</span></SketchButton>
+      <SketchText as="h1" variant="display">Agents</SketchText>
+      <Label className="agents-count">{totals.agents?`${totals.agents} ${totals.agents===1?'agent':'agents'} · ${totals.running} working`:'No agents'}</Label>
+    </header>
+    <SketchDivider className="chalk-ink"/>
+    {data.projects.length?data.projects.map(group=><section className="agents-group" key={group.project} aria-label={group.project}>
+      <div className="agents-group-head"><Label>{group.project}</Label><Label>{group.running?`${group.running} working`:'quiet'}</Label></div>
+      <SketchDivider className="chalk-ink"/>
+      <div className="agent-list">{group.agents.map(agent=><AgentCard key={agent.id} agent={agent}/>)}</div>
+    </section>):<div className="blank"><SketchText as="h2" variant="display">{data.loading?'Reading agents':'No agents.'}</SketchText>{!data.loading&&<SketchText variant="body" as="p">{data.error||'An agent appears here once it reports what it is working on.'}</SketchText>}</div>}
+    {data.checkedAt?<Label className="agents-checked">Checked {timeLabel(data.checkedAt)}</Label>:null}
   </div>;
 }
 function SettingsPage({onBack,reduced,onChange,scale,onScale,light,onPolarity,install,canInstall}){
@@ -345,11 +390,11 @@ function App(){const route=useRoute();const [lastRoom,setLastRoom]=useState(rout
   const leaveSettings=()=>{if(history.length>1&&document.referrer!=='')history.back();else location.hash=`#/room/${lastRoom}`};
   if(!onPrivateHost)return <MotionConfig reducedMotion={reduced?'always':'user'}><SketchPaper className="chalk landing-shell" data-build={build}><Landing/></SketchPaper></MotionConfig>;
   return <MotionConfig reducedMotion={reduced?'always':'user'}><SketchPaper className="chalk" data-build={build}>
-  <SketchAppShell className={"workspace"+(route.view==='settings'?' no-rail':'')} sidebarWidth={248} header={<header className="masthead" aria-label="Workspace header">
+  <SketchAppShell className={"workspace"+((route.view==='settings'||route.view==='agents')?' no-rail':'')} sidebarWidth={248} header={<header className="masthead" aria-label="Workspace header">
     <a className="wordmark" href="#/room/board" aria-label="Chalk workspace, back to the first room" onClick={()=>selectRoom('board')}><SketchText variant="title" as="span">Chalk</SketchText><span className="mast-slash">/</span><Label className="brand-descriptor">Workspace</Label></a>
     <div className="mast-actions"><div className="mast-secondary">{install&&<SketchButton size="sm" variant="secondary" onClick={install} aria-label="Install Chalk">Install</SketchButton>}<Label>Build <span aria-hidden="true">/</span> {build}</Label></div><SketchButton variant="secondary" size="sm" aria-label="Settings" aria-current={route.view==='settings'?'page':undefined} onClick={openSettings}><Icon name="settings"/></SketchButton></div>
-  </header>} sidebar={route.view==='settings'?undefined:<><ProjectIndex active={active} onSelect={selectRoom} meta={onPrivateHost?roomsMeta:null}/><PanelHandle width={railWidth} setWidth={setRailWidth} min={200} max={420} label="Project index width" edge="right"/></>}>
-    {route.view==='settings'?<SettingsPage install={install} canInstall={canInstall} onBack={leaveSettings} reduced={reduced} onChange={setReduced} scale={scale} onScale={setScale} light={light} onPolarity={setLight}/>:<SketchSplitLayout className="desk" ratio={[4,1.35]} gap={0} left={<section className="conversation" aria-labelledby="thread-title">
+  </header>} sidebar={route.view==='settings'||route.view==='agents'?undefined:<><ProjectIndex active={active} onSelect={selectRoom} meta={onPrivateHost?roomsMeta:null}/><PanelHandle width={railWidth} setWidth={setRailWidth} min={200} max={420} label="Project index width" edge="right"/></>}>
+    {route.view==='agents'?<AgentsPage onBack={leaveSettings}/>:route.view==='settings'?<SettingsPage install={install} canInstall={canInstall} onBack={leaveSettings} reduced={reduced} onChange={setReduced} scale={scale} onScale={setScale} light={light} onPolarity={setLight}/>:<SketchSplitLayout className="desk" ratio={[4,1.35]} gap={0} left={<section className="conversation" aria-labelledby="thread-title">
       <header className="thread-top" aria-label="Conversation header">
         <SketchDrawer title="Projects" side="left" size={288} open={mobile} onOpenChange={setMobile} className="chalk-project-drawer" trigger={<SketchButton className="project-toggle" variant="secondary" size="sm" aria-label="Show projects"><Icon name="menu"/></SketchButton>}><SketchDrawerDescription className="visually-hidden">Project chats</SketchDrawerDescription><ProjectIndex active={active} onSelect={selectRoom} meta={onPrivateHost?roomsMeta:null}/><div className="drawer-subagents"><Subagents list={subagents}/></div></SketchDrawer>
         <div className="thread-name"><Label>Chalk / Conversation</Label><SketchText id="thread-title" as="h1" variant="heading">{room.title}</SketchText></div>

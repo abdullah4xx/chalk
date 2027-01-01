@@ -356,6 +356,8 @@ let subagentsReady=false;
 async function ensureSubagents(env){
   if(subagentsReady)return;
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS subagents(id TEXT PRIMARY KEY, name TEXT NOT NULL, project TEXT NOT NULL, task TEXT NOT NULL, state TEXT NOT NULL, updated_at INTEGER NOT NULL)').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS subagent_updates(id TEXT PRIMARY KEY, subagent_id TEXT NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL)').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS subagent_outputs(id TEXT PRIMARY KEY, subagent_id TEXT NOT NULL, kind TEXT NOT NULL, label TEXT NOT NULL, url TEXT NOT NULL, created_at INTEGER NOT NULL)').run();
   subagentsReady=true;
 }
 const cleanText=(value,max)=>{if(typeof value!=='string')return '';return value.replace(/[\x00-\x1F\x7F]+/g,' ').trim().slice(0,max);};
@@ -376,7 +378,13 @@ async function liveEmulator(){
     return {url:emulatorHome,expiresAt:new Date(expiry).toISOString(),sessionStamp:state.started_at};
   }catch{return null;}
 }
-async function api(request,url,env,role){
+async function notifyAgent(env,room,messageId,text){
+  try{
+    const payload=JSON.stringify({room,messageId,text,at:new Date().toISOString()});
+    await fetch(env.AGENT_WEBHOOK,{method:'POST',headers:{'content-type':'application/json','x-chalk-signature':await mac(env.REPLY_KEY,payload)},body:payload,signal:AbortSignal.timeout(8000)});
+  }catch{/* the room simply stays unanswered */}
+}
+async function api(request,url,env,role,ctx){
   if(url.pathname==='/api/passkeys'&&request.method==='GET'){
     if(role!=='owner')throw new HttpError(403,'Owner only');
     await ensurePasskeys(env);
@@ -472,10 +480,47 @@ async function api(request,url,env,role){
       if(!name||!project)throw new HttpError(400,'Name and project required');
       const id=(`${project}-${name}`).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,64)||crypto.randomUUID();
       await env.DB.prepare('INSERT INTO subagents(id,name,project,task,state,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,project=excluded.project,task=excluded.task,state=excluded.state,updated_at=excluded.updated_at').bind(id,name,project,task,state,Date.now()).run();
+      const progress=cleanText(bodyValue?.progress,200);
+      if(progress)await env.DB.prepare('INSERT INTO subagent_updates(id,subagent_id,text,created_at) VALUES(?,?,?,?)').bind(crypto.randomUUID(),id,progress,Date.now()).run();
+      const output=bodyValue?.output;
+      if(output&&typeof output.url==='string'&&/^https?:\/\/[^\s]+$/.test(output.url)&&output.url.length<=500){
+        const label=cleanText(output.label,80);
+        const kind=['page','repo','release','file','screenshot','other'].includes(output.kind)?output.kind:'other';
+        if(label)await env.DB.prepare('INSERT INTO subagent_outputs(id,subagent_id,kind,label,url,created_at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),id,kind,label,output.url,Date.now()).run();
+      }
       const row=await env.DB.prepare('SELECT id,name,project,task,state,updated_at FROM subagents WHERE id=?').bind(id).first();
       return json({subagent:toSubagent(row)},201);
     }
     throw new HttpError(405,'Method not allowed');
+  }
+  if(url.pathname==='/api/agents'&&request.method==='GET'){
+    await ensureSubagents(env);
+    const list=(await env.DB.prepare('SELECT id,name,project,task,state,updated_at FROM subagents ORDER BY updated_at DESC LIMIT 100').all()).results;
+    let updates=[],outputs=[];
+    if(list.length){
+      const marks=list.map(()=>'?').join(',');
+      const ids=list.map(row=>row.id);
+      updates=(await env.DB.prepare(`SELECT subagent_id,text,created_at FROM subagent_updates WHERE subagent_id IN (${marks}) ORDER BY created_at DESC LIMIT 500`).bind(...ids).all()).results;
+      outputs=(await env.DB.prepare(`SELECT subagent_id,kind,label,url,created_at FROM subagent_outputs WHERE subagent_id IN (${marks}) ORDER BY created_at DESC LIMIT 500`).bind(...ids).all()).results;
+    }
+    const now=Date.now();
+    const byId=new Map();
+    for(const row of list){
+      const age=Math.max(0,now-row.updated_at);
+      byId.set(row.id,{id:row.id,name:row.name,project:row.project,task:row.task,state:row.state,updatedAt:new Date(row.updated_at).toISOString(),running:row.state==='working'&&age<10*60000,quietMinutes:Math.round(age/60000),updates:[],outputs:[]});
+    }
+    for(const item of updates){const agent=byId.get(item.subagent_id);if(agent&&agent.updates.length<5)agent.updates.push({text:item.text,at:new Date(item.created_at).toISOString()});}
+    for(const item of outputs){const agent=byId.get(item.subagent_id);if(agent&&agent.outputs.length<8)agent.outputs.push({kind:item.kind,label:item.label,url:item.url,at:new Date(item.created_at).toISOString()});}
+    const projects=new Map();
+    for(const agent of byId.values()){
+      if(!projects.has(agent.project))projects.set(agent.project,{project:agent.project,agents:[],running:0,quiet:0});
+      const group=projects.get(agent.project);
+      group.agents.push(agent);
+      if(agent.running)group.running++;else group.quiet++;
+    }
+    const grouped=[...projects.values()].map(group=>({...group,agents:group.agents.sort((a,b)=>(b.running?1:0)-(a.running?1:0)||Date.parse(b.updatedAt)-Date.parse(a.updatedAt))}));
+    grouped.sort((a,b)=>b.running-a.running||Date.parse(b.agents[0]?.updatedAt||0)-Date.parse(a.agents[0]?.updatedAt||0));
+    return json({projects:grouped,totals:{agents:byId.size,running:[...byId.values()].filter(agent=>agent.running).length},checkedAt:new Date().toISOString()});
   }
   const subMatch=url.pathname.match(/^\/api\/subagents\/([a-z0-9-]{1,64})$/);
   if(subMatch&&request.method==='DELETE'){
@@ -538,6 +583,7 @@ async function api(request,url,env,role){
   const stored=await env.DB.prepare(`SELECT ${messageColumns} FROM messages WHERE room=? AND role=? AND client_id=?`).bind(room,role,clientId).first();
   if(!stored)throw new HttpError(503,'Could not store message');
   if(stored.text!==storedText||stored.file_name!==(file?.name??null)||stored.file_digest!==digest)throw new HttpError(409,'Already used');
+  if(role==='owner'&&write.meta.changes&&env.AGENT_WEBHOOK&&ctx)ctx.waitUntil(notifyAgent(env,room,stored.id,storedText));
   return json({message:toMessage(stored)},write.meta.changes?201:200);
 }
 async function app(env,origin){
@@ -546,7 +592,7 @@ async function app(env,origin){
   if(!response.ok)throw new HttpError(503,'Workspace unavailable');
   return html(response.body,200,{},true);
 }
-export default {async fetch(request,env){
+export default {async fetch(request,env,ctx){
   const url=new URL(request.url);
   try{
     if((!parseHash(env.OWNER_PASSWORD_HASH)&&!validSecret(env.OWNER_PASSWORD))||!validSecret(env.REPLY_KEY)||!env.DB)return json({error:'Not configured'},503);
@@ -564,7 +610,7 @@ export default {async fetch(request,env){
     if(url.pathname==='/api/passkey/login/options'||url.pathname==='/api/passkey/login/verify')return await passkeyLogin(request,url,env);
     const role=await actor(request,env);
     if(url.pathname==='/app'&&request.method==='GET')return role?await app(env,url.origin):redirect('/login');
-    if(url.pathname.startsWith('/api/')){if(!role)throw new HttpError(401,'Sign-in required');return await api(request,url,env,role);}
+    if(url.pathname.startsWith('/api/')){if(!role)throw new HttpError(401,'Sign-in required');return await api(request,url,env,role,ctx);}
     throw new HttpError(404,'Not found');
   }catch(error){if(error instanceof HttpError)return json({error:error.message},error.status);return json({error:'Workspace unavailable'},503);}
 }};
