@@ -340,3 +340,9 @@ label[data-state="on"] .sketch-toggle-track{--sketch-fill-ghost:var(--chalk-mark
 /* Owner delete: quiet until the byline is touched, with a comfortable tap area. */
 .entry-delete{display:inline-flex;align-items:center;justify-content:center;padding:10px;margin:-10px -10px -10px 0;border:0;background:none;color:var(--sketch-muted);opacity:.5;cursor:pointer;line-height:0}
 .entry-delete:hover,.entry-delete:focus-visible{opacity:1;color:var(--sketch-fg)}
+
+/* Agent beats: state, current note, and how long since the last beat. */
+.agent-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--tight);flex-wrap:wrap;min-width:0}
+.agent-foot .meta{white-space:normal}
+.agent-link{display:inline-flex;align-items:center;gap:5px;text-decoration:none;color:var(--sketch-muted)}
+.agent-link:hover .meta,.agent-link:focus-visible .meta{color:var(--sketch-fg)}

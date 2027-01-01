@@ -7,7 +7,7 @@ import './style.css';
 import chalkDrawing from './instinct-chalk.png';
 import skillPacks from './skills-catalog.json';
 
-const build='33';
+const build='34';
 const rooms=[{key:'board',title:'The board',purpose:'What you hand off.',icon:'hash',messages:[]},{key:'design',title:'Design notes',purpose:'How it should look.',icon:'message-square',messages:[]},{key:'build',title:'Build notes',purpose:'What got shipped.',icon:'terminal',messages:[]}];
 const onPrivateHost=location.pathname==='/app';
 const privateWorkspace='https://chalk-workspace.abdullah684u.workers.dev/';
@@ -294,13 +294,13 @@ function useAgents(){
   },[]);
   return state;
 }
+const beatLabel=(seconds)=>{const s=Math.max(0,Math.round(seconds||0));if(s<60)return `${s}s`;const m=Math.floor(s/60);if(m<60)return `${m}m`;const h=Math.floor(m/60);if(h<24)return `${h}h`;return `${Math.floor(h/24)}d`};
 function AgentCard({agent}){
-  const stateText=agent.running?'Working':agent.state==='idle'?`Idle ${whenLabel(agent.updatedAt)}`:quietLabel(agent.quietMinutes);
+  const stateText=agent.running?'Working':'Idle';
   return <article className={'agent-card'+(agent.running?' is-running':' is-quiet')}>
     <div className="agent-head"><span className="agent-name">{agent.name}</span><span className="agent-state"><span className="agent-dot" aria-hidden="true"/>{stateText}</span></div>
-    {agent.task?<p className="agent-task">{agent.task}</p>:null}
-    {agent.updates.length?<ol className="agent-updates">{agent.updates.map((item,index)=><li key={index}><span className="agent-time">{whenLabel(item.at)}</span><span className="agent-note">{item.text}</span></li>)}</ol>:null}
-    {agent.outputs.length?<ul className="agent-outputs">{agent.outputs.map((item,index)=><li key={index}><a href={item.url} target="_blank" rel="noopener noreferrer"><span className="agent-out-kind">{item.kind}</span><span className="agent-out-label">{item.label}</span><Icon name="arrow-right" size={13}/></a></li>)}</ul>:null}
+    {agent.note?<p className="agent-task">{agent.note}</p>:null}
+    <div className="agent-foot"><Label>{agent.secondsAgo<60?'Beat just now':`Beat ${beatLabel(agent.secondsAgo)} ago`}</Label>{agent.url?<a className="agent-link" href={agent.url} target="_blank" rel="noopener noreferrer"><Label>Open</Label><Icon name="arrow-right" size={12}/></a>:null}</div>
   </article>;
 }
 function AgentsPage({onBack}){
@@ -317,7 +317,7 @@ function AgentsPage({onBack}){
       <div className="agents-group-head"><Label>{group.project}</Label><Label>{group.running?`${group.running} working`:'quiet'}</Label></div>
       <SketchDivider className="chalk-ink"/>
       <div className="agent-list">{group.agents.map(agent=><AgentCard key={agent.id} agent={agent}/>)}</div>
-    </section>):<div className="blank"><SketchText as="h2" variant="display">{data.loading?'Reading agents':'No agents.'}</SketchText>{!data.loading&&<SketchText variant="body" as="p">{data.error||'An agent appears here once it reports what it is working on.'}</SketchText>}</div>}
+    </section>):<div className="blank"><SketchText variant="body" as="p">{data.loading?'Reading agents':'No agents are reporting yet.'}</SketchText></div>}
     {data.checkedAt?<Label className="agents-checked">Checked {timeLabel(data.checkedAt)}</Label>:null}
   </div>;
 }
